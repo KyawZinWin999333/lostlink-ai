@@ -1,4 +1,7 @@
 import { classify, compare } from "./matching.js";
+import geography from "../shared/malaysia.json" with { type: "json" };
+import { upgradeDesk, channelTypes, channelView } from "./channels.js";
+const states = [...geography.states, ...geography.territories];
 export const people = [
   { id: "maya", name: "Maya Tan", initials: "MT", member: true },
   { id: "amir", name: "Amir Hakim", initials: "AH", member: true },
@@ -103,7 +106,7 @@ export function seed() {
       6,
     ],
   ];
-  return {
+  return upgradeDesk({
     reports: data.map(
       ([
         id,
@@ -139,14 +142,21 @@ export function seed() {
     claims: [],
     members: people.filter((p) => p.member).map((p) => p.id),
     requests: [],
-  };
+  });
 }
 export function visible(s, r, u) {
   return (
-    r.owner === u.id ||
     r.scope === "public" ||
-    s.members.includes(u.id) ||
-    u.admin
+    s.channels.some((ch) => ch.id === r.scope && ch.members.includes(u.id))
+  );
+}
+function canReview(s, c, u) {
+  if (c.owner === u.id) return false;
+  if (c.finder === u.id) return true;
+  return s.channels.some(
+    (ch) =>
+      ch.id === s.reports.find((r) => r.id === c.found)?.scope &&
+      ch.owner === u.id,
   );
 }
 function matches(s, u) {
@@ -175,22 +185,23 @@ export function view(s, u, revision, roster = people) {
     question: s.reports.find((r) => r.id === m.found).question,
   }));
   const claims = s.claims
-    .filter((c) => c.owner === u.id || c.finder === u.id || u.admin)
+    .filter((c) => c.owner === u.id || c.finder === u.id || canReview(s, c, u))
     .map(({ hash, attempts, ...c }) => {
       const r = s.reports.find((r) => r.id === c.found);
-      return { ...c, clue: c.finder === u.id || u.admin ? r.clue : undefined };
+      return {
+        ...c,
+        canReview: canReview(s, c, u),
+        clue: canReview(s, c, u) ? r.clue : undefined,
+      };
     });
   return {
     revision,
     actor: u.id,
-    admin: !!u.admin,
-    members: s.members.includes(u.id),
-    requested: s.requests.includes(u.id),
+    channels: s.channels.map((ch) => channelView(ch, u.id)),
     people: roster.map(({ id, name, initials }) => ({ id, name, initials })),
     reports,
     matches: pairs,
     claims,
-    requests: u.admin ? s.requests : [],
   };
 }
 function string(x, max, min = 0) {
@@ -210,16 +221,45 @@ const digest = async (text) =>
 export async function apply(s, u, a) {
   const now = new Date().toISOString();
   const report = (id) => s.reports.find((r) => r.id === id);
-  if (a.type === "join") {
-    if (!s.members.includes(u.id) && !s.requests.includes(u.id))
-      s.requests.push(u.id);
-    return {};
+  if (a.type === "createChannel") {
+    const name = string(a.name, 90, 3).replace(/\s+/g, " ");
+    const state = allowed(a.state, states),
+      area = string(a.area, 80, 2);
+    if (
+      s.channels.some(
+        (c) =>
+          c.name.normalize("NFKC").toLowerCase() ===
+            name.normalize("NFKC").toLowerCase() && c.state === state,
+      )
+    )
+      fail(409, "A channel with that name already exists in this state.");
+    const ch = {
+      id: crypto.randomUUID(),
+      name,
+      category: allowed(a.category, channelTypes),
+      description: string(a.description ?? "", 360),
+      state,
+      area,
+      owner: u.id,
+      members: [u.id],
+      requests: [],
+    };
+    s.channels.push(ch);
+    return { channel: ch.id };
   }
-  if (a.type === "admit") {
-    if (!u.admin || !s.requests.includes(a.user))
-      fail(403, "Membership review is unavailable.");
-    s.requests = s.requests.filter((x) => x !== a.user);
-    if (a.approve === true) s.members.push(a.user);
+  if (a.type === "join" || a.type === "admit") {
+    const ch = s.channels.find((c) => c.id === (a.channel ?? "campus"));
+    if (!ch) fail(404, "Channel unavailable.");
+    if (a.type === "join") {
+      if (!ch.members.includes(u.id) && !ch.requests.includes(u.id))
+        ch.requests.push(u.id);
+    } else {
+      if (ch.owner !== u.id || !ch.requests.includes(a.user))
+        fail(403, "Only this channel’s owner can review its requests.");
+      if (typeof a.approve !== "boolean") fail(400, "Choose a decision.");
+      ch.requests = ch.requests.filter((id) => id !== a.user);
+      if (a.approve) ch.members.push(a.user);
+    }
     return {};
   }
   if (a.type === "report" || a.type === "edit") {
@@ -236,9 +276,20 @@ export async function apply(s, u, a) {
         ))
     )
       fail(409, "This report cannot be edited during a claim.");
-    const scope = allowed(a.scope, ["public", "campus"]);
-    if (scope === "campus" && !s.members.includes(u.id))
-      fail(403, "Active campus membership is required.");
+    const scope = a.scope;
+    if (
+      scope !== "public" &&
+      !s.channels.some((ch) => ch.id === scope && ch.members.includes(u.id))
+    )
+      fail(403, "Active membership of this channel is required.");
+    if (
+      old &&
+      old.scope !== scope &&
+      s.claims.some((c) => c.lost === old.id || c.found === old.id)
+    )
+      fail(409, "A report with claim history must stay on its original board.");
+    const state = allowed(a.state, states),
+      area = string(a.area, 80, 2);
     const date = string(a.date, 10, 10);
     if (
       !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
@@ -256,6 +307,8 @@ export async function apply(s, u, a) {
       title,
       description,
       location: string(a.location, 250, 2),
+      state,
+      area,
       date,
       scope,
       language: allowed(a.language, ["en", "ms", "zh", "other"]),
@@ -315,7 +368,7 @@ export async function apply(s, u, a) {
   const c = s.claims.find((x) => x.id === a.id);
   if (!c) fail(404, "Claim unavailable.");
   if (a.type === "review") {
-    if ((c.finder !== u.id && !u.admin) || c.owner === u.id)
+    if (!canReview(s, c, u))
       fail(403, "Only the finder or a reviewer can decide.");
     if (c.status !== "pending")
       fail(409, "This claim has already been reviewed.");

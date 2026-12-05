@@ -95,12 +95,8 @@ label svg {
   line-height: 1;
   white-space: nowrap;
 }
-.ll-brand > span {
-  display: grid;
-  place-items: center;
-  background: var(--pine);
-  color: #dbfa9e;
-  border-radius: 11px;
+.ll-brandmark {
+  display: block;
   width: 38px;
   height: 38px;
 }
@@ -155,6 +151,10 @@ label svg {
 .ll-profile {
   background: transparent;
   padding: 0;
+}
+.ll-profile small {
+  font-weight: 650;
+  color: var(--muted);
 }
 .ll-profile > span,
 .ll-avatar {
@@ -935,7 +935,7 @@ label svg {
   .ll-brand {
     font-size: 1.43rem;
   }
-  .ll-brand > span {
+  .ll-brandmark {
     width: 33px;
     height: 33px;
   }
@@ -949,7 +949,7 @@ label svg {
     grid-column: 1/-1;
     width: 100%;
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     margin: 9px 0 6px;
   }
   .ll-nav a {
@@ -1106,5 +1106,177 @@ label svg {
   * {
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+}
+
+.ll-regionfilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin: 0 0 20px;
+}
+.ll-regionfilters label,
+.ll-channel-search {
+  display: grid;
+  gap: 5px;
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: var(--muted);
+}
+.ll-regionfilters select,
+.ll-regionfilters input,
+.ll-channel-search input,
+.ll-fixedboard {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  color: var(--pine);
+  padding: 10px 12px;
+  font: inherit;
+}
+.ll-regionfilters .ll-inline {
+  padding: 10px 0;
+}
+.ll-directory {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 14px;
+}
+.ll-channelcard {
+  display: flex;
+  align-items: flex-start;
+  gap: 15px;
+  padding: 20px;
+  max-width: 520px;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.ll-channelcard:hover {
+  border-color: #809d70;
+}
+.ll-channelcard .ll-symbol,
+.ll-channelhead .ll-symbol {
+  flex: none;
+}
+.ll-channelcard small,
+.ll-channelhead small {
+  color: var(--muted);
+  font-weight: 600;
+}
+.ll-channelcard h3 {
+  font-size: 1.25rem;
+  line-height: 1.25;
+  margin: 4px 0 8px;
+  color: var(--pine);
+}
+.ll-channelcard p,
+.ll-channel-role {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.ll-channel-role {
+  margin-top: 16px;
+  font-weight: 650;
+  color: var(--pine);
+}
+.ll-channel-search {
+  max-width: 500px;
+  margin-bottom: 18px;
+}
+.ll-channel-form {
+  padding: 20px;
+  margin: 10px 0 24px;
+  max-width: 700px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.ll-channel-form h2,
+.ll-channelhead h1 {
+  letter-spacing: -0.04em;
+  color: var(--pine);
+}
+.ll-channel-form .ll-primary {
+  justify-self: start;
+}
+.ll-channelhead {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin: 24px 0 28px;
+  overflow-wrap: anywhere;
+}
+.ll-channelhead h1 {
+  margin: 3px 0 8px;
+  font-size: clamp(1.8rem, 4vw, 3.3rem);
+  line-height: 1.12;
+}
+.ll-channelhead p {
+  max-width: 70ch;
+  white-space: pre-wrap;
+  color: var(--muted);
+}
+.ll-channelhead + .ll-sectionhead {
+  margin-bottom: 16px;
+}
+.ll-requests {
+  margin-top: 24px;
+}
+.ll-request {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.ll-fixedboard {
+  display: block;
+  background: #f1f5eb;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 850px) and (min-width: 701px) {
+  .ll-nav a {
+    gap: 4px;
+    padding: 7px 5px;
+  }
+  .ll-nav a svg {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .ll-nav a {
+    white-space: normal;
+    text-align: center;
+    line-height: 1.15;
+    min-height: 43px;
+    flex-direction: column;
+  }
+  .ll-regionfilters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .ll-regionfilters label {
+    min-width: 0;
+  }
+  .ll-regionfilters .ll-inline {
+    justify-self: start;
+  }
+  .ll-pagehead {
+    flex-wrap: wrap;
+  }
+  .ll-channelhead {
+    gap: 10px;
+  }
+  .ll-request {
+    flex-wrap: wrap;
   }
 }

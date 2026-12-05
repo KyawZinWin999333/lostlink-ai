@@ -74,13 +74,9 @@ header {
   font-size: 1.65rem;
 }
 .brand-mark {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 38px;
   height: 38px;
-  background: var(--pine);
-  color: var(--lime);
-  border-radius: 12px;
 }
 .brand-ai {
   font-size: 0.7rem;
@@ -614,9 +610,6 @@ textarea {
     width: 31px;
     height: 31px;
     border-radius: 9px;
-  }
-  .brand-mark svg {
-    width: 23px;
   }
   .brand-ai {
     font-size: 0.58rem;

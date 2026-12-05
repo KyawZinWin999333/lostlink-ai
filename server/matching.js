@@ -152,6 +152,15 @@ export function compare(a, b) {
     score += 20;
     reasons.push("location");
   }
+  if (a.state && a.state === b.state) {
+    if (a.area && b.area && norm(a.area) === norm(b.area)) {
+      score += 8;
+      reasons.push("area");
+    } else {
+      score += 3;
+      reasons.push("state");
+    }
+  }
   const days = Math.abs(Date.parse(a.date) - Date.parse(b.date)) / 86400000;
   if (days <= 3) {
     score += 8;
@@ -165,7 +174,7 @@ export function compare(a, b) {
   return {
     lost: a.kind === "lost" ? a.id : b.id,
     found: a.kind === "found" ? a.id : b.id,
-    score,
+    score: Math.min(100, score),
     reasons,
   };
 }

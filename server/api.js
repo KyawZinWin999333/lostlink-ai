@@ -1,4 +1,5 @@
 import { apply, DeskError, people, seed, view, visible } from "./desk.js";
+import { upgradeDesk } from "./channels.js";
 const json = (body, status = 200) =>
   Response.json(body, {
     status,
@@ -59,7 +60,7 @@ export async function api(req, db, space) {
         .run();
       row = await db.prepare(select).bind(space).first();
     }
-    const s = JSON.parse(row.data);
+    const s = upgradeDesk(JSON.parse(row.data));
     if (path === "/api/desk" && req.method === "GET")
       return json(view(s, u, row.version));
     if (path.startsWith("/api/photos/") && req.method === "GET") {

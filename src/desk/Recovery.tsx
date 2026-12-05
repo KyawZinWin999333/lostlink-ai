@@ -71,11 +71,17 @@ export function MatchForm({
         />
       </label>
       <small>
-        {t(
-          "Only the finder and reviewer can read your answer.",
-          "Hanya penemu dan penyemak boleh membaca jawapan anda.",
-          "仅拾获者和审核者可查看回答。",
-        )}
+        {item.scope === "public"
+          ? t(
+              "The finder can read your answer.",
+              "Penemu boleh membaca jawapan anda.",
+              "拾获者可以查看你的回答。",
+            )
+          : t(
+              "The finder and channel owner can read your answer.",
+              "Penemu dan pemilik saluran boleh membaca jawapan anda.",
+              "拾获者和频道创建者可以查看你的回答。",
+            )}
       </small>
       {error && (
         <p role="alert" className="ll-error">
@@ -185,7 +191,7 @@ function ClaimCard({
           </p>
         )}
       </details>
-      {c.status === "pending" && (finder || desk.admin) && !owner && (
+      {c.status === "pending" && c.canReview && !owner && (
         <div className="ll-buttons">
           <button
             disabled={busy}
@@ -206,9 +212,9 @@ function ClaimCard({
       {c.status === "pending" && owner && (
         <p className="ll-hint">
           {t(
-            "Waiting for the finder or campus desk to review your proof.",
-            "Menunggu penemu atau wakil kampus menyemak bukti anda.",
-            "等待拾获者或校园服务台审核。",
+            "Waiting for the finder or channel owner to review your proof.",
+            "Menunggu penemu atau pemilik saluran menyemak bukti anda.",
+            "等待拾获者或频道创建者审核。",
           )}
         </p>
       )}

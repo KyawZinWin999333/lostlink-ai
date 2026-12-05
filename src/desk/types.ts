@@ -9,7 +9,9 @@ export type Item = {
   location: string;
   language: string;
   date: string;
-  scope: "public" | "campus";
+  scope: string;
+  state: string;
+  area: string;
   category: string;
   image: string | null;
   status: "open" | "reserved" | "returned";
@@ -25,6 +27,7 @@ export type Match = {
   question: string;
 };
 export type Claim = {
+  canReview: boolean;
   id: string;
   lost: string;
   found: string;
@@ -40,23 +43,33 @@ export type Claim = {
   finderAt?: string;
   ownerAt?: string;
 };
+export type Channel = {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  state: string;
+  area: string;
+  owner: string;
+  joined: boolean;
+  pending: boolean;
+  requests: string[];
+};
 export type Desk = {
   revision: number;
   actor: string;
-  admin: boolean;
-  members: boolean;
-  requested: boolean;
+  channels: Channel[];
   people: { id: string; name: string; initials: string }[];
   reports: Item[];
   matches: Match[];
   claims: Claim[];
-  requests: string[];
 };
 export type Action = { type: string; [key: string]: unknown };
 export type Result = {
   error?: string;
   code?: string;
   report?: string;
+  channel?: string;
   claim?: string;
 };
 export type Mutate = (action: Action) => Promise<Result>;
@@ -70,8 +83,22 @@ export const label = (t: T, status: string) =>
     pending: t("Awaiting review", "Menunggu semakan", "等待审核"),
     approved: t("Approved", "Diluluskan", "已批准"),
     rejected: t("Declined", "Ditolak", "已拒绝"),
-    campus: t("Campus only", "Warga kampus", "仅限校园"),
-    public: t("Public network", "Rangkaian awam", "公开网络"),
+    public: t("Malaysia board", "Papan Malaysia", "马来西亚公告板"),
+    university: t("University / college", "Universiti / kolej", "大学 / 学院"),
+    school: t("School", "Sekolah", "学校"),
+    company: t(
+      "Company / workplace",
+      "Syarikat / tempat kerja",
+      "公司 / 工作单位",
+    ),
+    hospital: t("Hospital / clinic", "Hospital / klinik", "医院 / 诊所"),
+    communityOther: t("Other community", "Komuniti lain", "其他社区"),
+    state: t(
+      "State or federal territory",
+      "Negeri atau wilayah persekutuan",
+      "州或联邦直辖区",
+    ),
+    area: t("Town or area", "Bandar atau kawasan", "城镇或地区"),
     wallet: t("Wallet", "Dompet", "钱包"),
     keys: t("Keys", "Kunci", "钥匙"),
     bag: t("Bag", "Beg", "包袋"),

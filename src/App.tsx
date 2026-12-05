@@ -7,7 +7,6 @@ import {
   ClipboardList,
   Globe2,
   KeyRound,
-  Link2,
   LogIn,
   LogOut,
   MapPin,
@@ -28,9 +27,13 @@ function readPage(): Page {
 function Brand() {
   return (
     <a className="brand" href="#home" aria-label="LostLink AI home">
-      <span className="brand-mark">
-        <Link2 size={28} strokeWidth={3} />
-      </span>
+      <img
+        className="brand-mark"
+        src="/lostlink-icon.svg"
+        width="38"
+        height="38"
+        alt=""
+      />
       LostLink<span className="brand-ai">AI</span>
     </a>
   );
@@ -60,7 +63,8 @@ function Home() {
           <div className="luggage-tag">
             <i className="eyelet" />
             <span className="tag-head">
-              <Link2 size={18} /> LOSTLINK
+              <img src="/lostlink-icon.svg" width="18" height="18" alt="" />{" "}
+              LOSTLINK
             </span>
             <span className="tag-big">
               LOST
@@ -301,7 +305,8 @@ export default function App() {
       </main>
       <footer className="frame">
         <span>
-          <Link2 size={16} /> LostLink AI
+          <img src="/lostlink-icon.svg" width="18" height="18" alt="" />{" "}
+          LostLink AI
         </span>
         <span>
           <Globe2 size={15} /> Malaysia

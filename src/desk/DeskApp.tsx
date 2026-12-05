@@ -6,7 +6,6 @@ import {
   type ReactNode,
 } from "react";
 import {
-  ArrowLeft,
   Check,
   ChevronDown,
   ChevronRight,
@@ -16,16 +15,15 @@ import {
   Handshake,
   Image as ImageIcon,
   Layers3,
-  Link2,
   LockKeyhole,
   MapPin,
   Plus,
   Search,
-  ShieldCheck,
-  SlidersHorizontal,
   UsersRound,
   X,
 } from "lucide-react";
+import Channels from "./Channels";
+import { StateOptions } from "./Geography";
 import ReportEditor from "./ReportEditor";
 import Recovery, { MatchForm } from "./Recovery";
 import {
@@ -42,13 +40,13 @@ import {
 import "./desk.css";
 type Page = "board" | "mine" | "recovery" | "community";
 type Dialog =
-  | { kind: "new" }
+  | { kind: "new"; channelId?: string }
   | { kind: "item" | "edit"; item: Item }
   | { kind: "claim"; match: Match }
   | { kind: "profiles" }
   | null;
 const pageFromHash = (): Page => {
-  const hash = location.hash.slice(1);
+  const hash = location.hash.slice(1).split("/")[0];
   return ["mine", "recovery", "community"].includes(hash)
     ? (hash as Page)
     : "board";
@@ -126,8 +124,11 @@ function ReportCard({
           <i />
           {label(t, r.kind)}
         </span>
-        {r.scope === "campus" && (
-          <span className="ll-lock" aria-label={label(t, "campus")}>
+        {r.scope !== "public" && (
+          <span
+            className="ll-lock"
+            aria-label={desk.channels.find((ch) => ch.id === r.scope)?.name}
+          >
             <LockKeyhole size={13} />
           </span>
         )}
@@ -140,7 +141,7 @@ function ReportCard({
         <h3>{r.title}</h3>
         <p>
           <MapPin size={15} />
-          {r.location}
+          {[r.location, r.area, r.state].filter(Boolean).join(" · ")}
         </p>
         {r.status !== "open" && (
           <small className="ll-tag">{label(t, r.status)}</small>
@@ -165,7 +166,11 @@ export default function DeskApp() {
     [dialog, setDialog] = useState<Dialog>(null);
   const [tab, setTab] = useState("all"),
     [q, setQ] = useState(""),
-    [scope, setScope] = useState("any");
+    [stateFilter, setStateFilter] = useState(""),
+    [areaFilter, setAreaFilter] = useState(""),
+    [selectedChannel, setSelectedChannel] = useState(
+      () => location.hash.split("/")[1] || "",
+    );
   const requestNumber = useRef(0),
     writeLock = useRef(false),
     actorRef = useRef(actor);
@@ -211,10 +216,12 @@ export default function DeskApp() {
   useEffect(() => {
     const fn = () => {
       setPage(pageFromHash());
+      setSelectedChannel(location.hash.split("/")[1] || "");
       setDialog(null);
       setQ("");
       setTab("all");
-      setScope("any");
+      setStateFilter("");
+      setAreaFilter("");
       setNotice("");
       window.scrollTo(0, 0);
     };
@@ -282,9 +289,21 @@ export default function DeskApp() {
     (r) =>
       (!mine || r.owner === actor) &&
       (tab === "all" || r.kind === tab) &&
-      (scope === "any" || r.scope === scope) &&
+      (mine || r.scope === "public") &&
+      (!stateFilter || r.state === stateFilter) &&
+      (!areaFilter.trim() ||
+        r.area
+          .toLocaleLowerCase()
+          .includes(areaFilter.trim().toLocaleLowerCase())) &&
       (!q.trim() ||
-        [r.title, r.description, r.location, label(t, r.category)]
+        [
+          r.title,
+          r.description,
+          r.location,
+          r.state,
+          r.area,
+          label(t, r.category),
+        ]
           .join(" ")
           .toLocaleLowerCase()
           .includes(q.trim().toLocaleLowerCase())),
@@ -294,29 +313,45 @@ export default function DeskApp() {
     if (person !== actor) {
       setDesk(null);
       setActor(person);
-      setScope("any");
+      setStateFilter("");
+      setAreaFilter("");
       setQ("");
       setTab("all");
     }
   }
-  async function member(action: Action) {
-    try {
-      await mutate(action);
-      setNotice(
-        t("Membership updated.", "Keahlian dikemas kini.", "成员资格已更新。"),
-      );
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
+  const boardItems = (desk?.reports ?? []).filter((r) =>
+    mine ? r.owner === actor : r.scope === "public",
+  );
+  const areas = [
+    ...new Set(
+      boardItems
+        .filter((r) => !stateFilter || r.state === stateFilter)
+        .map((r) => r.area)
+        .filter(Boolean),
+    ),
+  ].sort();
+  const renderCard = (r: Item) => (
+    <ReportCard
+      key={r.id}
+      r={r}
+      desk={desk!}
+      lang={lang}
+      t={t}
+      open={() => setDialog({ kind: "item", item: r })}
+    />
+  );
   return (
     <div className="ll">
       <header className="ll-header">
         <div className="ll-wrap ll-top">
           <a href="#board" className="ll-brand" aria-label="LostLink home">
-            <span>
-              <Link2 size={24} strokeWidth={2.7} />
-            </span>
+            <img
+              className="ll-brandmark"
+              src="/lostlink-icon.svg"
+              width="38"
+              height="38"
+              alt=""
+            />
             LostLink<sup>AI</sup>
           </a>
           <nav
@@ -324,6 +359,7 @@ export default function DeskApp() {
             aria-label={t("Main navigation", "Navigasi utama", "主导航")}
           >
             {nav("board", t("Noticeboard", "Papan notis", "公告板"), Compass)}
+            {nav("community", t("Channels", "Saluran", "频道"), UsersRound)}
             {nav("mine", myTitle, ClipboardList)}
             {nav("recovery", deskTitle, Handshake)}
           </nav>
@@ -350,6 +386,7 @@ export default function DeskApp() {
               onClick={() => setDialog({ kind: "profiles" })}
             >
               <span>{active?.initials || "··"}</span>
+              <small>{t("Demo", "Demo", "演示")}</small>
               <ChevronDown size={14} />
             </button>
           </div>
@@ -375,9 +412,9 @@ export default function DeskApp() {
               </h1>
               <p>
                 {t(
-                  "A community board for missing items, helpful finders and safe returns.",
-                  "Papan komuniti untuk barang hilang, penemu dan pemulangan yang selamat.",
-                  "发布遗失和拾获消息，让每件物品安心回家。",
+                  "Search by state and town, or post privately in your community channel.",
+                  "Cari mengikut negeri dan bandar, atau lapor secara peribadi dalam saluran komuniti anda.",
+                  "按州和城镇查找失物，或在自己的社区频道内发布。",
                 )}
               </p>
               <button
@@ -430,7 +467,11 @@ export default function DeskApp() {
                       <h1>{myTitle}</h1>
                     ) : (
                       <h2>
-                        {t("Community reports", "Laporan komuniti", "社区报告")}
+                        {t(
+                          "Malaysia noticeboard",
+                          "Papan notis Malaysia",
+                          "马来西亚公告板",
+                        )}
                       </h2>
                     )}
                   </div>
@@ -445,7 +486,7 @@ export default function DeskApp() {
                   ) : (
                     <a className="ll-community" href="#community">
                       <UsersRound size={16} />
-                      {t("My community", "Komuniti saya", "我的社区")}
+                      {t("Community channels", "Saluran komuniti", "社区频道")}
                       <ChevronRight size={15} />
                     </a>
                   )}
@@ -484,38 +525,55 @@ export default function DeskApp() {
                       )}
                     />
                   </label>
-                  <label className="ll-network">
-                    <SlidersHorizontal size={15} />
+                </div>
+                <div className="ll-regionfilters">
+                  <label>
+                    {label(t, "state")}
                     <select
-                      aria-label={t(
-                        "Network filter",
-                        "Penapis rangkaian",
-                        "网络筛选",
-                      )}
-                      value={scope}
-                      onChange={(e) => setScope(e.target.value)}
+                      value={stateFilter}
+                      onChange={(e) => {
+                        setStateFilter(e.target.value);
+                        setAreaFilter("");
+                      }}
                     >
-                      <option value="any">
-                        {t("All networks", "Semua rangkaian", "所有网络")}
+                      <option value="">
+                        {t("All Malaysia", "Seluruh Malaysia", "全马")}
                       </option>
-                      <option value="public">{label(t, "public")}</option>
-                      <option value="campus">{label(t, "campus")}</option>
+                      <StateOptions t={t} />
                     </select>
                   </label>
+                  <label>
+                    {label(t, "area")}
+                    <input
+                      list="board-areas"
+                      value={areaFilter}
+                      onChange={(e) => setAreaFilter(e.target.value)}
+                      placeholder={t(
+                        "All towns and areas",
+                        "Semua bandar dan kawasan",
+                        "所有城镇和地区",
+                      )}
+                    />
+                    <datalist id="board-areas">
+                      {areas.map((a) => (
+                        <option key={a} value={a} />
+                      ))}
+                    </datalist>
+                  </label>
+                  {(stateFilter || areaFilter) && (
+                    <button
+                      className="ll-inline"
+                      onClick={() => {
+                        setStateFilter("");
+                        setAreaFilter("");
+                      }}
+                    >
+                      {t("Clear location", "Kosongkan lokasi", "清除地点")}
+                    </button>
+                  )}
                 </div>
                 {list.length ? (
-                  <div className="ll-grid">
-                    {list.map((r) => (
-                      <ReportCard
-                        key={r.id}
-                        r={r}
-                        desk={desk}
-                        lang={lang}
-                        t={t}
-                        open={() => setDialog({ kind: "item", item: r })}
-                      />
-                    ))}
-                  </div>
+                  <div className="ll-grid">{list.map(renderCard)}</div>
                 ) : (
                   <div className="ll-empty">
                     <Search />
@@ -548,119 +606,15 @@ export default function DeskApp() {
               />
             )}
             {page === "community" && (
-              <section className="ll-section">
-                <a href="#board" className="ll-back">
-                  <ArrowLeft size={16} />
-                  {t("Noticeboard", "Papan notis", "公告板")}
-                </a>
-                <div className="ll-pagehead">
-                  <div>
-                    <p className="ll-kicker">
-                      <UsersRound size={15} />
-                      {t(
-                        "PRIVATE COMMUNITY",
-                        "KOMUNITI PERSENDIRIAN",
-                        "私密社区",
-                      )}
-                    </p>
-                    <h1>
-                      {t("Campus community", "Komuniti kampus", "校园社区")}
-                    </h1>
-                    <p>
-                      {t(
-                        "Campus reports and matches are visible to approved members.",
-                        "Laporan dan padanan kampus boleh dilihat oleh ahli yang diluluskan.",
-                        "校园报告和匹配仅对获批成员开放。",
-                      )}
-                    </p>
-                  </div>
-                </div>
-                <div className="ll-case">
-                  <span className="ll-symbol">
-                    <ShieldCheck />
-                  </span>
-                  <h3>
-                    {t(
-                      "Campus lost & found",
-                      "Barang hilang kampus",
-                      "校园失物招领",
-                    )}
-                  </h3>
-                  <p>
-                    {desk.members
-                      ? t(
-                          "You are an active member.",
-                          "Anda ahli aktif.",
-                          "您是已批准成员。",
-                        )
-                      : desk.requested
-                        ? t(
-                            "Your membership request is pending review.",
-                            "Permohonan keahlian sedang disemak.",
-                            "您的入会申请正在审核。",
-                          )
-                        : t(
-                            "Request access to post and browse campus reports.",
-                            "Mohon akses untuk melapor dan melihat laporan kampus.",
-                            "申请加入以发布和查看校园报告。",
-                          )}
-                  </p>
-                  {!desk.members && !desk.requested && (
-                    <button
-                      className="ll-primary"
-                      onClick={() => member({ type: "join" })}
-                    >
-                      {t("Request to join", "Mohon keahlian", "申请加入")}
-                    </button>
-                  )}
-                </div>
-                {desk.admin && (
-                  <div className="ll-case">
-                    <h3>
-                      {t(
-                        "Membership requests",
-                        "Permohonan keahlian",
-                        "入会申请",
-                      )}
-                    </h3>
-                    {desk.requests.length ? (
-                      desk.requests.map((id) => (
-                        <div key={id} className="ll-buttons">
-                          {desk.people.find((p) => p.id === id)?.name}
-                          <button
-                            className="ll-secondary"
-                            onClick={() =>
-                              member({ type: "admit", user: id, approve: true })
-                            }
-                          >
-                            {t("Approve", "Luluskan", "批准")}
-                          </button>
-                          <button
-                            className="ll-secondary"
-                            onClick={() =>
-                              member({
-                                type: "admit",
-                                user: id,
-                                approve: false,
-                              })
-                            }
-                          >
-                            {t("Decline", "Tolak", "拒绝")}
-                          </button>
-                        </div>
-                      ))
-                    ) : (
-                      <p>
-                        {t(
-                          "No pending requests.",
-                          "Tiada permohonan tertunda.",
-                          "没有待审核申请。",
-                        )}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </section>
+              <Channels
+                key={actor + ":" + selectedChannel}
+                desk={desk}
+                selected={selectedChannel}
+                t={t}
+                mutate={mutate}
+                post={(channelId) => setDialog({ kind: "new", channelId })}
+                card={renderCard}
+              />
             )}
           </>
         )}
@@ -668,7 +622,8 @@ export default function DeskApp() {
       <footer className="ll-foot">
         <div className="ll-wrap">
           <span>
-            <Link2 size={16} /> LostLink AI
+            <img src="/lostlink-icon.svg" width="18" height="18" alt="" />{" "}
+            LostLink AI
           </span>
           <button onClick={() => setDialog({ kind: "profiles" })}>
             <i />
@@ -684,9 +639,9 @@ export default function DeskApp() {
         >
           <p className="ll-muted">
             {t(
-              "Switch roles to test a recovery in your private workspace. Each profile sees its own claims.",
-              "Tukar peranan untuk menguji pemulangan. Setiap profil melihat tuntutannya sendiri.",
-              "切换身份以体验完整归还流程。各身份仅查看获准的申请。",
+              "These four fictional profiles let you try joining a channel, reporting an item and returning it in your own preview.",
+              "Gunakan empat profil rekaan ini untuk mencuba keahlian saluran, laporan barang dan pemulangan dalam pratonton anda.",
+              "这四个虚构身份可让你在自己的预览中体验加入频道、发布报告和归还物品。",
             )}
           </p>
           <div className="ll-profiles">
@@ -709,11 +664,15 @@ export default function DeskApp() {
                           "钱包拾获者 · 校园成员",
                         ),
                         t(
-                          "Public network member",
-                          "Ahli rangkaian awam",
-                          "公开网络成员",
+                          "Malaysia noticeboard user",
+                          "Pengguna papan notis Malaysia",
+                          "马来西亚公告板用户",
                         ),
-                        t("Campus reviewer", "Penyemak kampus", "校园审核员"),
+                        t(
+                          "Campus channel owner",
+                          "Pemilik saluran kampus",
+                          "校园频道创建者",
+                        ),
                       ][i]
                     }
                   </small>
@@ -740,12 +699,14 @@ export default function DeskApp() {
           <ReportEditor
             desk={desk}
             item={dialog.kind === "edit" ? dialog.item : undefined}
+            channelId={dialog.kind === "new" ? dialog.channelId : undefined}
             lang={lang}
             t={t}
             mutate={mutate}
             done={() => {
               close();
-              location.hash = "mine";
+              if (dialog.kind !== "new" || !dialog.channelId)
+                location.hash = "mine";
               setTimeout(
                 () =>
                   setNotice(
@@ -773,11 +734,21 @@ export default function DeskApp() {
             <p>{dialog.item.description}</p>
             <dl>
               {[
-                [t("Location", "Lokasi", "地点"), dialog.item.location],
+                [
+                  t(
+                    "Landmark or place",
+                    "Mercu tanda atau tempat",
+                    "地标或地点",
+                  ),
+                  dialog.item.location,
+                ],
+                [label(t, "area"), dialog.item.area || "—"],
+                [label(t, "state"), dialog.item.state || "—"],
                 [t("Date", "Tarikh", "日期"), dateText(dialog.item.date, lang)],
                 [
-                  t("Network", "Rangkaian", "网络"),
-                  label(t, dialog.item.scope),
+                  t("Posted to", "Dihantar ke", "发布位置"),
+                  desk.channels.find((ch) => ch.id === dialog.item.scope)
+                    ?.name || label(t, dialog.item.scope),
                 ],
                 [
                   t("Item type", "Jenis barang", "物品类别"),

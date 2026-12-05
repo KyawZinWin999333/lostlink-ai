@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { api } from "../server/api.js";
 import { localDb } from "../server/local-db.mjs";
-import { classify } from "../server/matching.js";
+import { classify, compare } from "../server/matching.js";
 
 describe("isolated recovery desks", () => {
   let db: ReturnType<typeof localDb>;
@@ -44,6 +44,8 @@ describe("isolated recovery desks", () => {
     description: "一把挂在蓝色钥匙圈上的钥匙。",
     location: "图书馆",
     scope: "campus",
+    state: "Selangor",
+    area: "Shah Alam",
     language: "zh",
     date: "2026-12-05",
     clue: "only a reviewer sees this",
@@ -55,7 +57,7 @@ describe("isolated recovery desks", () => {
     expect(d.matches[0]).toMatchObject({
       lost: "w1",
       found: "w2",
-      reasons: ["category", "colour", "location", "date"],
+      reasons: ["category", "colour", "location", "area", "date"],
     });
     expect(JSON.stringify(d)).not.toContain("star sticker");
     expect((await get("maya", "")).status).toBe(401);
@@ -191,5 +193,200 @@ describe("isolated recovery desks", () => {
     expect(
       (await post("amir", { type: "redeem", id, code: newCode })).status,
     ).toBe(409);
+  });
+
+  it("isolates created channels, membership review, photos and matching", async () => {
+    const channelData = {
+      type: "createChannel",
+      name: "Lakeside Hospital",
+      category: "hospital",
+      state: "Johor",
+      area: "Kulai",
+    };
+    const created = await (await post("priya", channelData)).json();
+    const channel = created.result.channel;
+    expect(
+      created.desk.channels.find((c: any) => c.id === channel),
+    ).toMatchObject({ joined: true, owner: "priya" });
+    expect(
+      (await post("desk", { ...channelData, name: "lakeside HOSPITAL" }))
+        .status,
+    ).toBe(409);
+    const different = await (
+      await post("desk", { ...channelData, state: "Selangor", area: "Klang" })
+    ).json();
+    expect(different.result.channel).not.toBe(channel);
+    const item = {
+      ...sample,
+      scope: channel,
+      state: "Johor",
+      area: "Kulai",
+      title: "Black wallet",
+      description: "Black leather wallet",
+      location: "Central Library",
+    };
+    const out = await (
+      await post("priya", { ...item, photo: "data:image/jpeg;base64,/9j/2Q==" })
+    ).json();
+    const found = out.desk.reports[0];
+    expect((await post("maya", item)).status).toBe(403);
+    await post("maya", { type: "join", channel });
+    expect(
+      (await read("maya")).channels.find((c: any) => c.id === channel),
+    ).toMatchObject({ pending: true, joined: false, requests: [] });
+    expect(
+      (await read("priya")).channels.find((c: any) => c.id === channel)
+        .requests,
+    ).toEqual(["maya"]);
+    expect(
+      (
+        await post("desk", {
+          type: "admit",
+          channel,
+          user: "maya",
+          approve: true,
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await post("priya", {
+          type: "admit",
+          channel,
+          user: "maya",
+          approve: false,
+        })
+      ).status,
+    ).toBe(200);
+    expect((await get("maya", "test", found.image)).status).toBe(404);
+    await post("maya", { type: "join", channel });
+    await post("priya", {
+      type: "admit",
+      channel,
+      user: "maya",
+      approve: true,
+    });
+    expect((await get("maya", "test", found.image)).status).toBe(200);
+    const lost = (
+      await (await post("maya", { ...item, kind: "lost", clue: "" })).json()
+    ).result.report;
+    const d = await read("maya");
+    expect(
+      d.matches.filter((m: any) => m.lost === lost).map((m: any) => m.found),
+    ).toEqual([found.id]);
+    expect(
+      d.matches
+        .filter((m: any) => m.lost === "w1")
+        .every((m: any) => m.found !== found.id),
+    ).toBe(true);
+    const c = (
+      await (
+        await post("maya", {
+          type: "claim",
+          found: found.id,
+          lost,
+          proof: "The stitching is crimson",
+        })
+      ).json()
+    ).result.claim;
+    expect(JSON.stringify(await read("desk"))).not.toContain(
+      "The stitching is crimson",
+    );
+    expect(
+      (await post("desk", { type: "review", id: c, approve: true })).status,
+    ).toBe(403);
+    expect((await read("priya")).claims[0]).toMatchObject({
+      canReview: true,
+      clue: sample.clue,
+    });
+    expect((await read("maya")).claims[0].clue).toBeUndefined();
+    expect(
+      (await post("priya", { type: "review", id: c, approve: false })).status,
+    ).toBe(200);
+    expect(
+      (
+        await post("priya", {
+          ...item,
+          type: "edit",
+          id: found.id,
+          scope: "public",
+        })
+      ).status,
+    ).toBe(409);
+  });
+  it("preserves existing campus reports, pending requests and unknown locations", async () => {
+    await read();
+    const getData = () =>
+      JSON.parse(
+        db.prepare("SELECT data FROM desks WHERE space=?").bind("test").first()
+          .data,
+      );
+    const old = getData();
+    delete old.channels;
+    old.members = ["maya", "amir", "desk"];
+    old.requests = ["priya"];
+    for (const r of old.reports) {
+      delete r.state;
+      delete r.area;
+    }
+    old.reports.find((r: any) => r.id === "b1").location =
+      "A different building";
+    old.reports.find((r: any) => r.id === "w1").status = "returned";
+    db.prepare("UPDATE desks SET data=? WHERE space=?")
+      .bind(JSON.stringify(old), "test")
+      .run();
+    const before = await read("priya");
+    expect(before.reports.some((r: any) => r.id === "b1")).toBe(false);
+    expect(before.channels[0]).toMatchObject({ pending: true, joined: false });
+    await post("desk", {
+      type: "admit",
+      channel: "campus",
+      user: "priya",
+      approve: true,
+    });
+    const updated = await read("priya");
+    expect(updated.reports.find((r: any) => r.id === "b1")).toMatchObject({
+      scope: "campus",
+      state: "",
+      area: "",
+    });
+    expect(updated.reports.find((r: any) => r.id === "w1")).toMatchObject({
+      status: "returned",
+      state: "Selangor",
+    });
+    expect(getData().channels[0].members).toContain("priya");
+  });
+  it("validates Malaysian location fields and ranks local matches without hiding cross-state ones", async () => {
+    expect((await post("amir", { ...sample, state: "Invalid" })).status).toBe(
+      400,
+    );
+    expect((await post("amir", { ...sample, area: " " })).status).toBe(400);
+    expect(
+      (await post("amir", { ...sample, state: "Labuan", area: "Victoria" }))
+        .status,
+    ).toBe(200);
+    const a = {
+      ...sample,
+      id: "lost",
+      kind: "lost",
+      owner: "maya",
+      category: "keys",
+      status: "open",
+    };
+    const b = {
+      ...a,
+      id: "found",
+      kind: "found",
+      owner: "amir",
+      title: "Keys",
+      description: "House keys",
+      location: "Library",
+    };
+    const local = compare(a, b),
+      within = compare(a, { ...b, area: "Klang" }),
+      across = compare(a, { ...b, state: "Johor" });
+    expect(local.score).toBeGreaterThan(within.score);
+    expect(within.score).toBeGreaterThan(across.score);
+    expect(across.reasons).not.toContain("area");
   });
 });

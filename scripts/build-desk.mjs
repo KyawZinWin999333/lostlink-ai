@@ -11,6 +11,7 @@ const mime = {
   ".webp": "image/webp",
   ".woff2": "font/woff2",
   ".svg": "image/svg+xml",
+  ".png": "image/png",
 };
 const assets = {};
 for (const name of await fs.readdir(dir, { recursive: true })) {

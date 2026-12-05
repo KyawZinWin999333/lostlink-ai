@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { ImagePlus, Search, Tag } from "lucide-react";
 import type { Desk, Item, Lang, Mutate, T } from "./types";
+import { PlaceFields } from "./Geography";
 import { suggestFromPhoto } from "./photo";
 import { imageUrl, label } from "./types";
 async function preparePhoto(file: File) {
@@ -33,6 +34,7 @@ async function preparePhoto(file: File) {
 export default function ReportEditor({
   desk,
   item,
+  channelId,
   lang,
   t,
   mutate,
@@ -40,11 +42,13 @@ export default function ReportEditor({
 }: {
   desk: Desk;
   item?: Item;
+  channelId?: string;
   lang: Lang;
   t: T;
   mutate: Mutate;
   done: () => void;
 }) {
+  const channel = desk.channels.find((ch) => ch.id === channelId);
   const [category, setCategory] = useState(item?.category || "auto"),
     [suggestion, setSuggestion] = useState<string | null>(null);
   const [kind, setKind] = useState<"lost" | "found">(item?.kind || "lost"),
@@ -127,9 +131,14 @@ export default function ReportEditor({
           )}
         />
       </label>
+      <PlaceFields
+        t={t}
+        state={item?.state ?? channel?.state}
+        area={item?.area ?? channel?.area}
+      />
       <div className="ll-fields">
         <label>
-          {t("Location", "Lokasi", "地点")}
+          {t("Landmark or place", "Mercu tanda atau tempat", "地标或地点")}
           <input
             name="location"
             defaultValue={item?.location}
@@ -169,17 +178,26 @@ export default function ReportEditor({
           </select>
         </label>
         <label>
-          {t("Who can see it?", "Siapa boleh melihat?", "谁可以查看？")}
-          <select name="scope" defaultValue={item?.scope || "public"}>
-            <option value="public">
-              {t("Public network", "Rangkaian awam", "公开网络")}
-            </option>
-            {desk.members && (
-              <option value="campus">
-                {t("Campus members", "Ahli kampus", "校园成员")}
-              </option>
-            )}
-          </select>
+          {t("Post to", "Hantar ke", "发布位置")}
+          {channel ? (
+            <>
+              <input type="hidden" name="scope" value={channel.id} />
+              <span className="ll-fixedboard">
+                {channel.name} · {t("Members only", "Ahli sahaja", "仅限成员")}
+              </span>
+            </>
+          ) : (
+            <select name="scope" defaultValue={item?.scope || "public"}>
+              <option value="public">{label(t, "public")}</option>
+              {desk.channels
+                .filter((ch) => ch.joined)
+                .map((ch) => (
+                  <option key={ch.id} value={ch.id}>
+                    {ch.name} · {t("Members only", "Ahli sahaja", "仅限成员")}
+                  </option>
+                ))}
+            </select>
+          )}
         </label>
       </div>
       <label className="ll-photo">
