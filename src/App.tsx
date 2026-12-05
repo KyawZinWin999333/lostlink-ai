@@ -1,3 +1,4 @@
+import "./styles.css";
 import { useEffect, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {

@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "dev:desk": "vite --mode desk",
+    "build:desk": "tsc --noEmit && node scripts/build-desk.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "5.3.0",
