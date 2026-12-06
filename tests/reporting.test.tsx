@@ -41,6 +41,18 @@ type SavedReport = {
 const reports: SavedReport[] = [];
 const filters: string[] = [];
 let rejectNextSave = false;
+const liveChannels: {
+  id: string;
+  name: string;
+  area: string;
+  state: string;
+  category: string;
+  owner: string;
+  joined: boolean;
+  pending: boolean;
+  requests: string[];
+  description: string;
+}[] = [];
 
 beforeAll(async () => {
   vi.stubEnv("VITE_SUPABASE_URL", "https://lostlink-test.example");
@@ -63,6 +75,36 @@ beforeAll(async () => {
       }
       if (url.pathname.endsWith("/logout"))
         return new Response(null, { status: 204 });
+      if (url.pathname === "/rest/v1/rpc/lostlink_snapshot") {
+        return Response.json({
+          actor: userId,
+          revision: 0,
+          people: [{ id: userId, name: "Tester", initials: "T" }],
+          channels: liveChannels,
+          reports: [],
+          claims: [],
+          matches: [],
+        });
+      }
+      if (url.pathname === "/rest/v1/rpc/lostlink_apply") {
+        expect(new Headers(options?.headers).get("authorization")).toBe(
+          "Bearer " + token,
+        );
+        const { a } = JSON.parse(String(options?.body));
+        expect(a.type).toBe("createChannel");
+        expect(a.requestId).toBeTruthy();
+        expect(a.actor).toBeUndefined();
+        const channel = {
+          ...a,
+          id: crypto.randomUUID(),
+          owner: userId,
+          joined: true,
+          pending: false,
+          requests: [],
+        };
+        liveChannels.push(channel);
+        return Response.json({ channel: channel.id });
+      }
       if (url.pathname === "/rest/v1/reports") {
         if (options?.method === "POST") {
           if (rejectNextSave) {
@@ -95,7 +137,9 @@ beforeAll(async () => {
 
 afterEach(async () => {
   cleanup();
-  await (await import("../src/client")).supabase?.auth.signOut({ scope: "local" });
+  await (
+    await import("../src/client")
+  ).supabase?.auth.signOut({ scope: "local" });
   reports.length = 0;
   filters.length = 0;
   rejectNextSave = false;
@@ -172,4 +216,28 @@ it("retains found report input after a failed save and saves once on retry", asy
   await waitFor(() => expect(window.location.hash).toBe("#home"));
   fireEvent.click(screen.getByRole("link", { name: /I found something/ }));
   await screen.findByRole("heading", { name: "Sign in" });
+});
+
+it("opens the authenticated community screen and saves a channel through the live database API", async () => {
+  await openPage("community");
+  await signIn();
+  await screen.findByRole("heading", { name: "Community channels" });
+  expect(
+    screen.queryByRole("button", { name: "Switch demo profile" }),
+  ).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Create channel" }));
+  const input = (name: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(name), { target: { value } });
+  input("Channel name", "Evening college");
+  input("State or federal territory", "Selangor");
+  input("Town or area", "Shah Alam");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Create members-only channel" }),
+  );
+  await screen.findByRole("heading", { name: "Evening college" });
+  expect(liveChannels[0]).toMatchObject({
+    name: "Evening college",
+    owner: userId,
+  });
+  expect(screen.getByRole("button", { name: "Post in channel" })).toBeTruthy();
 });

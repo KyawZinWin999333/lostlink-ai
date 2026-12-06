@@ -1,22 +1,30 @@
 # lostlink-ai
 
-## Run LostLink locally
+## Run the live Supabase app
 
-Requires Node.js 22.12+ (or Node.js 24) and the existing LostLink Supabase schema.
-Copy `.env.example` to `.env.local` in this folder. In Supabase, open **Connect → React → Vite** and paste the project URL and publishable key into the two variables. Keep your database password and server-side keys out of the frontend.
+Use Node 24. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` to the project's browser-safe values.
+
+For an existing installation of the original LostLink database, apply only the SQL file ending in `_live_recovery.sql` in `supabase/migrations/`. Run it in the LostLink project's SQL Editor. It runs in a transaction and prints **LostLink recovery database ready** after success. New, empty projects need the baseline file first. The migration keeps existing reports and memberships. Older reports with no known state are listed under All Malaysia.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. Sign in with an existing LostLink account, choose **I lost something** or **I found something**, and save a report. Open **My reports** and refresh to check persistence. Reports created by this flow have public visibility. Use general descriptions and locations.
+Sign in or create an account. The default app uses Supabase Auth, PostgreSQL and the private report-images bucket for the noticeboard, user-created channels, membership requests, reports, photos, claims and verified returns. Email confirmation follows the project's Auth settings. Add your deployment's origin to the project's allowed Auth redirect URLs before testing email sign-up. The older reporting URLs remain accessible to existing users.
 
-Run `npm run build` to type-check and create `dist/`. For static hosting, configure the same two Vite variables before the build. Navigation uses hash URLs.
+Run `npm run build` to produce a static `dist/` release. Set both Vite variables before building. The judges or testers can use separate accounts to complete one real handover. In the hosted preview, **Try the demo** opens an isolated practice desk with four fictional profiles.
+
+### Verify a live return
+
+1. Sign in as the finder and report a black wallet found near the library in Shah Alam, Selangor. Add a private clue and a verification question.
+2. From another browser or private window, sign in as the owner and report a lost black wallet at the same library. Open **Recovery desk**, choose the match and submit proof.
+3. As the finder, approve the claim. As the owner, generate a code. Have the finder redeem it, then confirm receipt as the owner. Both users should see **Returned** after refreshing.
+4. Create a channel and post a photo there. A third account should see the directory entry and be able to request membership. Only after approval should it see the report and photo.
 
 ## Recovery MVP and private preview
 
-Run `npm ci` and `npm run dev:desk` using Node 24. The recovery desk starts with six sample reports and four selectable demo profiles. The local server saves changes to a SQLite database in the project folder. The hosted private preview uses a separate persistent database and a separate desk for each signed-in visitor. Both run the same matching and handover code. The original Supabase sign-in and reporting app is available with `npm run dev` in the GitHub project checkout.
+Run `npm ci` and `npm run dev:desk` using Node 24. The recovery desk starts with six sample reports and four selectable demo profiles. The local server saves changes to a SQLite database in the project folder. The hosted private preview uses a separate persistent database and a separate desk for each signed-in visitor. Both run the same matching and handover code. The full real-account app is available with `npm run dev` in the GitHub project checkout.
 
 ### Try a complete return
 
@@ -34,4 +42,4 @@ The Malaysia noticeboard covers all 13 states and three federal territories. Fil
 - `server/matching.js` uses multilingual labelled text examples and weighted word/character features to infer a category. Category, colour, location, date and descriptive overlap contribute to a ranking score. The score is a similarity measure. Users can review and set the category. Photo suggestions use a small local reference set of wallets, keys, bags, bottles and earbuds and appear only for close visual matches. Other photos can still be attached. No external model or API key is needed.
 - Photos and private verification clues are access-checked on the server. Only the owner can issue a handover code. The database stores its SHA-256 digest. A new code replaces the previous one, expires after 24 hours and permits five attempts. The finder verifies the code and the owner confirms receipt.
 - `npm test` covers reporting, visibility, concurrent saves, verification and the full return. `npm run build:desk` type-checks and creates a Worker with embedded assets. Hosted storage uses the SQL migration under `drizzle/`.
-- The hosted demo uses its own data. The existing Supabase production project has its original authenticated reporting flow. Real-user rollout of the new recovery desk requires a production identity and data integration before enabling it for shared reports.
+- `tests/live-db.test.ts` executes both release SQL files on an embedded PostgreSQL engine and tests the authenticated database functions and row policies with separate identities. Production Auth, mail delivery, and Storage HTTP endpoints require a check on the configured Supabase project.

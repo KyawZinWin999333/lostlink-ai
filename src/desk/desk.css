@@ -1,4 +1,6 @@
-:root {
+body { margin: 0; }
+@scope (.ll) {
+:scope {
   font:
     16px/1.5 "DM Sans Variable",
     "Segoe UI",
@@ -66,7 +68,7 @@ a svg,
 label svg {
   flex: none;
 }
-.ll {
+:scope {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
@@ -1279,4 +1281,6 @@ label svg {
   .ll-request {
     flex-wrap: wrap;
   }
+}
+
 }

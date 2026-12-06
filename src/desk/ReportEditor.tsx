@@ -35,6 +35,7 @@ export default function ReportEditor({
   desk,
   item,
   channelId,
+  initialKind,
   lang,
   t,
   mutate,
@@ -43,6 +44,7 @@ export default function ReportEditor({
   desk: Desk;
   item?: Item;
   channelId?: string;
+  initialKind?: "lost" | "found";
   lang: Lang;
   t: T;
   mutate: Mutate;
@@ -51,7 +53,9 @@ export default function ReportEditor({
   const channel = desk.channels.find((ch) => ch.id === channelId);
   const [category, setCategory] = useState(item?.category || "auto"),
     [suggestion, setSuggestion] = useState<string | null>(null);
-  const [kind, setKind] = useState<"lost" | "found">(item?.kind || "lost"),
+  const [kind, setKind] = useState<"lost" | "found">(
+      item?.kind || initialKind || "lost",
+    ),
     [photo, setPhoto] = useState(""),
     [busy, setBusy] = useState(false),
     [reading, setReading] = useState(false),
@@ -67,6 +71,7 @@ export default function ReportEditor({
         ...f,
         type: item ? "edit" : "report",
         id: item?.id,
+        expected: item?.updated,
         kind,
         photo,
         category,

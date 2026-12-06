@@ -1,4 +1,6 @@
-:root {
+body { margin: 0; }
+@scope (.legacy-app) {
+:scope {
   font-family: "DM Sans Variable", "Segoe UI", sans-serif;
   color: #173d33;
   background: #f9faf6;
@@ -11,11 +13,8 @@
 * {
   box-sizing: border-box;
 }
-body {
-  margin: 0;
-  min-width: 290px;
-}
-#root {
+:scope { min-width: 290px; }
+:scope {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
@@ -695,4 +694,6 @@ textarea {
   * {
     transition: none !important;
   }
+}
+
 }

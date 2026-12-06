@@ -1,5 +1,12 @@
 import "./styles.css";
-import { useEffect, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useState,
+  useMemo,
+  lazy,
+  Suspense,
+  type FormEvent,
+} from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
   ArrowUpRight,
@@ -16,11 +23,23 @@ import {
 import { supabase } from "./client";
 import { ReportForm, Reports } from "./Reports";
 
-const pages = ["home", "sign-in", "lost", "found", "reports"] as const;
+import { createLiveDesk } from "./desk/live";
+const DeskApp = lazy(() => import("./desk/DeskApp"));
+const pages = [
+  "home",
+  "sign-in",
+  "lost",
+  "found",
+  "reports",
+  "board",
+  "mine",
+  "recovery",
+  "community",
+] as const;
 type Page = (typeof pages)[number];
 
 function readPage(): Page {
-  const hash = window.location.hash.slice(1);
+  const hash = window.location.hash.slice(1).split("/")[0];
   return pages.find((page) => page === hash) ?? "home";
 }
 
@@ -87,7 +106,7 @@ function Home() {
           </a>
         </div>
         <div className="actions">
-          <a href="#lost" className="action">
+          <a href="#board/lost" className="action">
             <span className="action-icon lost-icon">
               <Search />
             </span>
@@ -97,7 +116,7 @@ function Home() {
             </span>
             <ArrowUpRight className="action-arrow" />
           </a>
-          <a href="#found" className="action">
+          <a href="#board/found" className="action">
             <span className="action-icon found-icon">
               <Tag />
             </span>
@@ -116,7 +135,10 @@ function Home() {
 function SignIn({ target }: { target: Page }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const destination = target === "sign-in" ? "home" : target;
+  const [register, setRegister] = useState(false),
+    [sent, setSent] = useState("");
+  const destination =
+    target === "sign-in" ? "board" : window.location.hash.slice(1) || target;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase || busy) return;
@@ -124,6 +146,24 @@ function SignIn({ target }: { target: Page }) {
     setBusy(true);
     setError("");
     try {
+      setSent("");
+      const credentials = {
+        email: String(form.get("email")).trim(),
+        password: String(form.get("password")),
+      };
+      if (register) {
+        const { data, error } = await supabase.auth.signUp({
+          ...credentials,
+          options: {
+            emailRedirectTo: location.origin + location.pathname,
+            data: { full_name: String(form.get("name") || "").trim() },
+          },
+        });
+        if (error) setError(error.message);
+        else if (data.session) window.location.hash = destination;
+        else setSent("Check your email to confirm your account, then sign in.");
+        return;
+      }
       const result = await supabase.auth.signInWithPassword({
         email: String(form.get("email")).trim(),
         password: String(form.get("password")),
@@ -146,7 +186,7 @@ function SignIn({ target }: { target: Page }) {
       <span className="sheet-icon">
         <KeyRound />
       </span>
-      <h1>Sign in</h1>
+      <h1>{register ? "Create account" : "Sign in"}</h1>
       <p className="intro">
         {target === "lost" || target === "found"
           ? "Sign in to save your report and track it later."
@@ -159,6 +199,12 @@ function SignIn({ target }: { target: Page }) {
         </p>
       )}
       <form onSubmit={submit}>
+        {register && (
+          <label>
+            Display name
+            <input name="name" required maxLength={80} autoComplete="name" />
+          </label>
+        )}
         <label>
           Email address
           <input
@@ -174,7 +220,7 @@ function SignIn({ target }: { target: Page }) {
           <input
             name="password"
             type="password"
-            autoComplete="current-password"
+            autoComplete={register ? "new-password" : "current-password"}
             required
           />
         </label>
@@ -184,9 +230,25 @@ function SignIn({ target }: { target: Page }) {
           </p>
         )}
         <button className="primary" disabled={busy || !supabase}>
-          {busy ? "Signing in…" : "Sign in"}
+          {busy ? "Please wait…" : register ? "Create account" : "Sign in"}
         </button>
       </form>
+      {sent && (
+        <p role="status" className="notice">
+          {sent}
+        </p>
+      )}
+      <button
+        type="button"
+        className="text-link"
+        onClick={() => {
+          setRegister(!register);
+          setError("");
+          setSent("");
+        }}
+      >
+        {register ? "Use an existing account" : "Create an account"}
+      </button>
     </section>
   );
 }
@@ -196,6 +258,11 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(Boolean(supabase));
   const [sessionError, setSessionError] = useState("");
+  const userId = session?.user.id;
+  const live = useMemo(
+    () => (supabase && userId ? createLiveDesk(supabase, userId) : undefined),
+    [userId],
+  );
   const [posted, setPosted] = useState(false);
   useEffect(() => {
     const move = () => {
@@ -217,6 +284,10 @@ export default function App() {
   useEffect(() => {
     document.title =
       {
+        board: "Malaysia noticeboard",
+        mine: "My reports",
+        community: "Channels",
+        recovery: "Recovery desk",
         home: "Lost & found",
         "sign-in": "Sign in",
         lost: "Report a lost item",
@@ -239,6 +310,25 @@ export default function App() {
     setPosted(true);
     window.location.hash = "reports";
   };
+  const deskRoute =
+    page === "board" ||
+    page === "community" ||
+    page === "mine" ||
+    page === "recovery";
+  if (live && (deskRoute || page === "home" || page === "sign-in"))
+    return (
+      <Suspense fallback={<p>Opening LostLink…</p>}>
+        <DeskApp
+          key={userId}
+          live={live}
+          onSignOut={async () => {
+            const { error } = await supabase!.auth.signOut({ scope: "local" });
+            if (error) throw error;
+            window.location.hash = "home";
+          }}
+        />
+      </Suspense>
+    );
   const protectedPage =
     page === "lost" || page === "found" || page === "reports";
   let content;
@@ -249,7 +339,8 @@ export default function App() {
         Loading your account…
       </p>
     );
-  else if (!session || !protectedPage) content = <SignIn target={page} />;
+  else if (!session || !protectedPage || deskRoute)
+    content = <SignIn target={page} />;
   else if (page === "reports")
     content = (
       <Reports key={session.user.id} owner={session.user.id} posted={posted} />
@@ -264,7 +355,7 @@ export default function App() {
       />
     );
   return (
-    <>
+    <div className="legacy-app">
       <header>
         <div className="frame head-inner">
           <Brand />
@@ -274,6 +365,9 @@ export default function App() {
               href="#home"
             >
               Home
+            </a>
+            <a className="nav-item" href="#board">
+              Noticeboard
             </a>
             <a
               className={"nav-item " + (page === "reports" ? "active" : "")}
@@ -309,9 +403,14 @@ export default function App() {
           LostLink AI
         </span>
         <span>
+          {import.meta.env.MODE === "hosted" && (
+            <a className="text-link" href="?demo=1">
+              Try the demo
+            </a>
+          )}
           <Globe2 size={15} /> Malaysia
         </span>
       </footer>
-    </>
+    </div>
   );
 }

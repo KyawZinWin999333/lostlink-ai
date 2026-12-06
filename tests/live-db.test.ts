@@ -1,0 +1,227 @@
+// @vitest-environment node
+import { beforeAll, afterAll, it, expect } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+
+const pg = new PGlite();
+const ids = Object.fromEntries(
+  ["owner", "finder", "member", "outsider"].map((label) => [
+    label,
+    crypto.randomUUID(),
+  ]),
+);
+beforeAll(async () => {
+  // Stand-ins for the Supabase-managed auth and storage catalogues. All application
+  // tables, row policies, triggers and both public RPCs come from the release SQL.
+  await pg.exec(`
+   create role anon; create role authenticated; create role service_role;
+   create schema auth; create schema storage;
+   create table auth.users(id uuid primary key,raw_user_meta_data jsonb);
+   create function auth.uid() returns uuid language sql stable as
+     $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+   create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+   create table storage.objects(id uuid default gen_random_uuid(),bucket_id text,name text,unique(bucket_id,name));
+   create function storage.foldername(p text) returns text[] language sql immutable as
+     $$ select (string_to_array(p,'/'))[1:array_length(string_to_array(p,'/'),1)-1] $$;
+   grant usage on schema auth,storage to authenticated,anon;
+   grant select,insert,delete on storage.objects to authenticated;
+   alter table storage.objects enable row level security;
+ `);
+  for (const file of readdirSync("supabase/migrations")
+    .filter((x) => x.endsWith(".sql"))
+    .sort())
+    await pg.exec(readFileSync("supabase/migrations/" + file, "utf8"));
+  for (const [name, id] of Object.entries(ids))
+    await pg.query("insert into auth.users values ($1,$2)", [
+      id,
+      JSON.stringify({ full_name: name }),
+    ]);
+  await pg.exec("set role authenticated");
+}, 30000);
+afterAll(() => pg.close());
+async function user(actor: string) {
+  await pg.query("select set_config('request.jwt.claim.sub',$1,false)", [
+    ids[actor],
+  ]);
+}
+async function act(actor: string, action: Record<string, unknown>) {
+  await user(actor);
+  const rows = await pg.query<{ v: any }>(
+    "select public.lostlink_apply($1::jsonb) v",
+    [JSON.stringify({ requestId: crypto.randomUUID(), ...action })],
+  );
+  return rows.rows[0].v;
+}
+async function view(actor: string) {
+  await user(actor);
+  return (await pg.query<{ v: any }>("select public.lostlink_snapshot() v"))
+    .rows[0].v;
+}
+const details = {
+  title: "Black wallet",
+  description: "Black leather wallet by library door",
+  language: "en",
+  date: "2026-12-06",
+  state: "Selangor",
+  area: "Shah Alam",
+  location: "Library",
+  category: "wallet",
+};
+it("creates a member-run channel, isolates private photos and completes a recovery across real database identities", async () => {
+  const create = {
+    type: "createChannel",
+    name: "Library lost and found",
+    description: "",
+    category: "school",
+    state: "Selangor",
+    area: "Shah Alam",
+    requestId: crypto.randomUUID(),
+  };
+  const { channel } = await act("member", create);
+  expect((await act("member", create)).channel).toBe(channel);
+  for (const actor of ["owner", "finder"]) {
+    await act(actor, { type: "join", channel });
+    await expect(
+      act("outsider", {
+        type: "admit",
+        channel,
+        user: ids[actor],
+        approve: true,
+      }),
+    ).rejects.toThrow();
+    await act("member", {
+      type: "admit",
+      channel,
+      user: ids[actor],
+      approve: true,
+    });
+  }
+  const found = crypto.randomUUID(),
+    lost = crypto.randomUUID();
+  await user("finder");
+  const photo = [ids.finder, found, crypto.randomUUID() + ".jpg"].join("/");
+  await pg.query(
+    "insert into storage.objects(bucket_id,name) values ('report-images',$1)",
+    [photo],
+  );
+  await act("finder", {
+    ...details,
+    id: found,
+    kind: "found",
+    scope: channel,
+    type: "report",
+    imagePath: photo,
+    question: "Which card?",
+    clue: "Star sticker",
+  });
+  await act("owner", {
+    ...details,
+    id: lost,
+    kind: "lost",
+    scope: channel,
+    type: "report",
+  });
+  const publicFound = crypto.randomUUID();
+  await act("finder", {
+    ...details,
+    id: publicFound,
+    kind: "found",
+    scope: "public",
+    type: "report",
+  });
+  await act("outsider", { type: "join", channel });
+  const blocked = await view("outsider");
+  expect(blocked.reports.map((r: any) => r.id)).not.toContain(found);
+  expect(
+    (await pg.query("select name from storage.objects where name=$1", [photo]))
+      .rows,
+  ).toHaveLength(0);
+  const allowed = await view("owner");
+  expect(allowed.reports.find((r: any) => r.id === found)).toMatchObject({
+    question: "Which card?",
+    clue: null,
+    image: photo,
+  });
+  expect(
+    (await pg.query("select name from storage.objects where name=$1", [photo]))
+      .rows,
+  ).toHaveLength(1);
+  const input = {
+    type: "claim",
+    found,
+    lost,
+    proof: "Star on my bank card",
+    score: 95,
+    reasons: ["category", "area"],
+  };
+  await expect(
+    act("owner", { ...input, found: publicFound }),
+  ).rejects.toThrow();
+  const { claim } = await act("owner", input);
+  expect((await view("outsider")).claims).toHaveLength(0);
+  expect((await view("member")).claims[0]).toMatchObject({
+    canReview: true,
+    clue: "Star sticker",
+  });
+  await expect(
+    act("owner", { type: "review", id: claim, approve: true }),
+  ).rejects.toThrow();
+  await act("finder", { type: "review", id: claim, approve: true });
+  await expect(act("owner", { type: "confirm", id: claim })).rejects.toThrow();
+  const { code } = await act("owner", { type: "issue", id: claim });
+  expect(code).toMatch(/^[A-F0-9]{12}$/);
+  for (let i = 0; i < 5; i++)
+    expect(
+      (await act("finder", { type: "redeem", id: claim, code: "incorrect" }))
+        .error,
+    ).toBeTruthy();
+  await expect(
+    act("finder", { type: "redeem", id: claim, code }),
+  ).rejects.toThrow();
+  const next = await act("owner", { type: "issue", id: claim });
+  await act("finder", { type: "redeem", id: claim, code: next.code });
+  await expect(
+    act("finder", { type: "redeem", id: claim, code: next.code }),
+  ).rejects.toThrow();
+  await act("owner", { type: "confirm", id: claim });
+  for (const actor of ["finder", "owner"]) {
+    const out = await view(actor);
+    expect(out.claims[0].status).toBe("returned");
+    expect(
+      out.reports.filter((r: any) => r.status === "returned"),
+    ).toHaveLength(2);
+    expect(JSON.stringify(out)).not.toContain(next.code);
+  }
+});
+it("keeps legacy reports, detects stale edits and refuses anonymous writes", async () => {
+  await user("finder");
+  const id = crypto.randomUUID();
+  const input = {
+    ...details,
+    id,
+    type: "report",
+    kind: "lost",
+    scope: "public",
+  };
+  await act("finder", input);
+  const report = (await view("finder")).reports.find((r: any) => r.id === id);
+  await act("finder", {
+    ...input,
+    type: "edit",
+    title: "Updated wallet",
+    expected: report.updated,
+  });
+  await expect(
+    act("finder", { ...input, type: "edit", expected: report.updated }),
+  ).rejects.toThrow();
+  await pg.query(
+    "insert into public.reports(reporter_id,report_type,title,description_original) values($1,'lost','Older report','Original details')",
+    [ids.finder],
+  );
+  expect(
+    (await view("finder")).reports.find((r: any) => r.title === "Older report"),
+  ).toMatchObject({ state: "", scope: "public" });
+  await pg.exec("set role anon");
+  await expect(pg.query("select public.lostlink_snapshot()")).rejects.toThrow();
+  await pg.exec("set role authenticated");
+});

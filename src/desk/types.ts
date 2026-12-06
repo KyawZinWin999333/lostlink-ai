@@ -17,6 +17,7 @@ export type Item = {
   status: "open" | "reserved" | "returned";
   question?: string;
   clue?: string;
+  updated?: string;
   created: string;
 };
 export type Match = {

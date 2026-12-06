@@ -22,6 +22,7 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
+import type { LiveDesk } from "./live";
 import Channels from "./Channels";
 import { StateOptions } from "./Geography";
 import ReportEditor from "./ReportEditor";
@@ -40,7 +41,7 @@ import {
 import "./desk.css";
 type Page = "board" | "mine" | "recovery" | "community";
 type Dialog =
-  | { kind: "new"; channelId?: string }
+  | { kind: "new"; channelId?: string; initialKind?: "lost" | "found" }
   | { kind: "item" | "edit"; item: Item }
   | { kind: "claim"; match: Match }
   | { kind: "profiles" }
@@ -150,10 +151,13 @@ function ReportCard({
     </button>
   );
 }
-export default function DeskApp() {
+export default function DeskApp({
+  live,
+  onSignOut,
+}: { live?: LiveDesk; onSignOut?: () => Promise<void> } = {}) {
   const [page, setPage] = useState<Page>(pageFromHash),
     [actor, setActor] = useState(
-      () => localStorage.getItem("lostlink.persona") || "maya",
+      () => live?.userId || localStorage.getItem("lostlink.persona") || "maya",
     ),
     [lang, setLang] = useState<Lang>(() => {
       const l = localStorage.getItem("lostlink.lang");
@@ -181,11 +185,15 @@ export default function DeskApp() {
     setBusy(true);
     setError("");
     try {
-      const r = await fetch("/api/desk?as=" + encodeURIComponent(persona), {
-        cache: "no-store",
-      });
-      if (!r.ok) throw Error("Could not load the desk (" + r.status + ").");
-      const d = await r.json();
+      let d: Desk;
+      if (live) d = await live.load();
+      else {
+        const r = await fetch("/api/desk?as=" + encodeURIComponent(persona), {
+          cache: "no-store",
+        });
+        if (!r.ok) throw Error("Could not load the desk (" + r.status + ").");
+        d = await r.json();
+      }
       if (id === requestNumber.current && actorRef.current === persona)
         setDesk(d);
     } catch (e) {
@@ -199,7 +207,7 @@ export default function DeskApp() {
     setDialog(null);
     setNotice("");
     void refresh(actor);
-    localStorage.setItem("lostlink.persona", actor);
+    if (!live) localStorage.setItem("lostlink.persona", actor);
   }, [actor]);
   useEffect(() => {
     const update = () => {
@@ -207,7 +215,11 @@ export default function DeskApp() {
         void refresh(actor);
     };
     window.addEventListener("focus", update);
-    return () => window.removeEventListener("focus", update);
+    const timer = live ? window.setInterval(update, 60000) : undefined;
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", update);
+    };
   }, [actor]);
   useEffect(() => {
     document.documentElement.lang = lang === "zh" ? "zh-Hans" : lang;
@@ -250,6 +262,11 @@ export default function DeskApp() {
     writeLock.current = true;
     const person = actor;
     try {
+      if (live) {
+        const result = await live.save(action, desk);
+        await refresh(person);
+        return result;
+      }
       const r = await fetch("/api/desk?as=" + encodeURIComponent(person), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -270,6 +287,17 @@ export default function DeskApp() {
       writeLock.current = false;
     }
   }
+  useEffect(() => {
+    if (!live || !desk || page !== "board") return;
+    const where = location.hash;
+    if (where === "#board/lost" || where === "#board/found") {
+      history.replaceState(null, "", "#board");
+      setDialog({
+        kind: "new",
+        initialKind: where === "#board/lost" ? "lost" : "found",
+      });
+    }
+  }, [desk, page, live]);
   const active = desk?.people.find((p) => p.id === actor);
   const nav = (id: Page, name: string, Icon: typeof Compass) => (
     <a
@@ -376,19 +404,34 @@ export default function DeskApp() {
                 <option value="zh">中文</option>
               </select>
             </label>
-            <button
-              className="ll-profile"
-              aria-label={t(
-                "Switch demo profile",
-                "Tukar profil demo",
-                "切换演示身份",
-              )}
-              onClick={() => setDialog({ kind: "profiles" })}
-            >
-              <span>{active?.initials || "··"}</span>
-              <small>{t("Demo", "Demo", "演示")}</small>
-              <ChevronDown size={14} />
-            </button>
+            {live ? (
+              <button
+                className="ll-secondary"
+                onClick={async () => {
+                  try {
+                    await onSignOut?.();
+                  } catch (e) {
+                    setError((e as Error).message);
+                  }
+                }}
+              >
+                {t("Sign out", "Log keluar", "退出登录")}
+              </button>
+            ) : (
+              <button
+                className="ll-profile"
+                aria-label={t(
+                  "Switch demo profile",
+                  "Tukar profil demo",
+                  "切换演示身份",
+                )}
+                onClick={() => setDialog({ kind: "profiles" })}
+              >
+                <span>{active?.initials || "··"}</span>
+                <small>{t("Demo", "Demo", "演示")}</small>
+                <ChevronDown size={14} />
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -625,11 +668,17 @@ export default function DeskApp() {
             <img src="/lostlink-icon.svg" width="18" height="18" alt="" />{" "}
             LostLink AI
           </span>
-          <button onClick={() => setDialog({ kind: "profiles" })}>
-            <i />
-            {t("Demo workspace", "Ruang kerja demo", "演示工作区")}
-            <ChevronDown size={13} />
-          </button>
+          {live ? (
+            <span>
+              {active?.name || t("Your account", "Akaun anda", "你的账户")}
+            </span>
+          ) : (
+            <button onClick={() => setDialog({ kind: "profiles" })}>
+              <i />
+              {t("Demo workspace", "Ruang kerja demo", "演示工作区")}
+              <ChevronDown size={13} />
+            </button>
+          )}
         </div>
       </footer>
       {dialog?.kind === "profiles" && desk && (
@@ -697,6 +746,7 @@ export default function DeskApp() {
           close={close}
         >
           <ReportEditor
+            initialKind={dialog.kind === "new" ? dialog.initialKind : undefined}
             desk={desk}
             item={dialog.kind === "edit" ? dialog.item : undefined}
             channelId={dialog.kind === "new" ? dialog.channelId : undefined}

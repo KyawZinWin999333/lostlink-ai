@@ -3,7 +3,10 @@ import { rolldown } from "rolldown";
 import fs from "node:fs/promises";
 import path from "node:path";
 const dir = "dist/client";
-await build({ mode: "desk", build: { outDir: dir, emptyOutDir: true } });
+await build({
+  mode: process.argv.includes("--live") ? "hosted" : "desk",
+  build: { outDir: dir, emptyOutDir: true },
+});
 const mime = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css",
