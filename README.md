@@ -15,6 +15,12 @@ Sign in or create an account. The default app uses Supabase Auth, PostgreSQL and
 
 Run `npm run build` to produce a static `dist/` release. Set both Vite variables before building. The judges or testers can use separate accounts to complete one real handover. In the hosted preview, **Try the demo** opens an isolated practice desk with four fictional profiles.
 
+### Deploy on Vercel
+
+Import the GitHub repository in Vercel and set the project root to the directory containing `package.json`. Choose the Vite preset, Node 24, build command `npm run build`, and output directory `dist`. In the Production environment add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` with the project's browser-safe values, then deploy. Redeploy if you change either value. In Supabase Auth URL Configuration, allow the HTTPS deployment URL for email confirmation. New visitors use real accounts on this deployment. The fictional demo profiles are confined to the separate demo mode.
+
+Suggested matches are ranked in the browser from reports the signed-in account may see. Submitting a claim records the chosen pair and its score in PostgreSQL. Uploads are stored in the private report-images bucket.
+
 ### Verify a live return
 
 1. Sign in as the finder and report a black wallet found near the library in Shah Alam, Selangor. Add a private clue and a verification question.
