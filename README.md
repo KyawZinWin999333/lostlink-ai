@@ -1,19 +1,28 @@
-# lostlink-ai
+# LostLink AI
 
-## Run the live Supabase app
+LostLink helps people in Malaysia return lost property. An owner reports a lost item, a finder reports a found item, and the recovery desk suggests matches. In a community channel, the creator approves members before they can see the channel’s reports and photos.
 
-Use Node 24. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` to the project's browser-safe values.
+## Run this release
 
-For an existing installation of the original LostLink database, apply only the SQL file ending in `_live_recovery.sql` in `supabase/migrations/`. Run it in the LostLink project's SQL Editor. It runs in a transaction and prints **LostLink recovery database ready** after success. New, empty projects need the baseline file first. The migration keeps existing reports and memberships. Older reports with no known state are listed under All Malaysia.
+Install Node.js 24, extract the ZIP and open a terminal in the folder containing this README. To run the editable source on Windows PowerShell:
 
-```sh
+```powershell
+Copy-Item .env.example .env.local
 npm ci
 npm run dev
 ```
 
-Sign in or create an account. The default app uses Supabase Auth, PostgreSQL and the private report-images bucket for the noticeboard, user-created channels, membership requests, reports, photos, claims and verified returns. Email confirmation follows the project's Auth settings. Add your deployment's origin to the project's allowed Auth redirect URLs before testing email sign-up. The older reporting URLs remain accessible to existing users.
+On macOS or Linux, use `cp .env.example .env.local` for the first command. Open the local URL printed by Vite. The example contains the browser-safe URL and publishable key for Kyaw’s LostLink production project. Sign in with your LostLink account or choose **Create an account**. If email confirmation is enabled, follow the link in your email before signing in. Actions in this mode use the real database.
 
-Run `npm run build` to produce a static `dist/` release. Set both Vite variables before building. The judges or testers can use separate accounts to complete one real handover. In the hosted preview, **Try the demo** opens an isolated practice desk with four fictional profiles.
+The release ZIP also includes the compiled site in `dist/`. After `npm ci`, run `npm run preview` to open this build. To build again after editing the source, run `npm run build`. All release commands run from this same folder.
+
+## Database setup
+
+The recovery migration has already been applied to the connected LostLink production project. No SQL setup is needed to run this release against that project.
+
+For a new Supabase project, open its SQL Editor and run the files in `supabase/migrations/` in filename order, starting with the baseline. For an existing installation that only has the LostLink baseline, apply the file ending in `_live_recovery.sql`. Set the new project's public URL and publishable key in `.env.local`. Reports without a recorded state appear under **All Malaysia**.
+
+The production app uses Supabase Auth for accounts, PostgreSQL for reports, communities, claims and handovers, and the private `report-images` bucket for photos. The live data adapter is in `src/desk/live.ts`. The migrations include the access policies and the functions that check each action.
 
 ### Deploy on Vercel
 
@@ -28,9 +37,9 @@ Suggested matches are ranked in the browser from reports the signed-in account m
 3. As the finder, approve the claim. As the owner, generate a code. Have the finder redeem it, then confirm receipt as the owner. Both users should see **Returned** after refreshing.
 4. Create a channel and post a photo there. A third account should see the directory entry and be able to request membership. Only after approval should it see the report and photo.
 
-## Recovery MVP and private preview
+## Optional practice mode
 
-Run `npm ci` and `npm run dev:desk` using Node 24. The recovery desk starts with six sample reports and four selectable demo profiles. The local server saves changes to a SQLite database in the project folder. The hosted private preview uses a separate persistent database and a separate desk for each signed-in visitor. Both run the same matching and handover code. The full real-account app is available with `npm run dev` in the GitHub project checkout.
+Run `npm ci` and `npm run dev:desk` using Node 24. The recovery desk starts with six sample reports and four selectable demo profiles. The local server saves changes to a SQLite database in the project folder. The hosted private preview uses a separate persistent database and a separate desk for each signed-in visitor. Both practice environments share the demo implementation. Live accounts use PostgreSQL functions for handover. The real-account app runs with `npm run dev`.
 
 ### Try a complete return
 
@@ -48,4 +57,4 @@ The Malaysia noticeboard covers all 13 states and three federal territories. Fil
 - `server/matching.js` uses multilingual labelled text examples and weighted word/character features to infer a category. Category, colour, location, date and descriptive overlap contribute to a ranking score. The score is a similarity measure. Users can review and set the category. Photo suggestions use a small local reference set of wallets, keys, bags, bottles and earbuds and appear only for close visual matches. Other photos can still be attached. No external model or API key is needed.
 - Photos and private verification clues are access-checked on the server. Only the owner can issue a handover code. The database stores its SHA-256 digest. A new code replaces the previous one, expires after 24 hours and permits five attempts. The finder verifies the code and the owner confirms receipt.
 - `npm test` covers reporting, visibility, concurrent saves, verification and the full return. `npm run build:desk` type-checks and creates a Worker with embedded assets. Hosted storage uses the SQL migration under `drizzle/`.
-- `tests/live-db.test.ts` executes both release SQL files on an embedded PostgreSQL engine and tests the authenticated database functions and row policies with separate identities. Production Auth, mail delivery, and Storage HTTP endpoints require a check on the configured Supabase project.
+- `tests/live-db.test.ts` executes both release SQL files on an embedded PostgreSQL engine and tests the authenticated database functions and row policies with separate identities. The release was also checked on the LostLink production project with two temporary confirmed accounts. The check covered password sign-in, channel approval, a private photo upload and download, a Malay–English match, claim approval, collection code redemption and a completed return on both accounts. Delivery of new-account confirmation email was outside that check.
