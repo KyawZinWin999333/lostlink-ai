@@ -63,6 +63,28 @@ const desk: Desk = {
 };
 const t = (en: string) => en;
 afterEach(cleanup);
+it.each(["finder", "owner"])("shows report photos on the %s’s match cards", (actor) => {
+  const lost: Item = { ...item, id: "lost", kind: "lost", title: "Lost flask", image: null };
+  const found = { ...item, image: "/items/4.webp" };
+  const match = { lost: lost.id, found: found.id, score: 90, reasons: [], question: "" };
+  const board = {
+    ...desk, actor, reports: [lost, found], claims: [], pickups: [],
+    matches: actor === "owner" ? [match] : [],
+    finderMatches: actor === "finder" ? [match] : [],
+  };
+  const props = { t, lang: "en" as const, mutate: vi.fn(), claim: vi.fn(), report: vi.fn() };
+  const { rerender } = render(<Recovery {...props} desk={board} />);
+  expect(screen.getByRole("img", { name: found.title }).getAttribute("src")).toBe(found.image);
+  expect(screen.getByText("No photo")).toBeTruthy();
+  const signed = "https://example.test/storage/v1/object/sign/report-images/item?token=one";
+  rerender(<Recovery {...props} desk={{ ...board, reports: [{ ...lost, image: signed }, found] }} />);
+  const photo = screen.getByRole("img", { name: lost.title });
+  expect(photo.getAttribute("src")).toBe(signed);
+  fireEvent.error(photo);
+  expect(screen.getByText("Photo unavailable")).toBeTruthy();
+  rerender(<Recovery {...props} desk={{ ...board, reports: [{ ...lost, image: signed + "2" }, found] }} />);
+  expect(screen.getByRole("img", { name: lost.title }).getAttribute("src")).toBe(signed + "2");
+});
 it("shows owners where to collect only when the item is ready", () => {
   const props = {
     t,

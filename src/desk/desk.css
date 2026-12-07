@@ -584,11 +584,36 @@ label svg {
   gap: 24px;
   align-items: center;
 }
-.ll-match > img {
-  width: 155px;
+.ll-match-photos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  flex: 0 0 188px;
+}
+.ll-match-photos figure {
+  margin: 0;
+  text-align: center;
+}
+.ll-match-photos img,
+.ll-match-photos figure > span {
+  display: grid;
+  place-items: center;
+  width: 100%;
   aspect-ratio: 1;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 11px;
+  background: #f1f4ee;
+}
+.ll-match-photos figure > span,
+.ll-match-photos figcaption {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.ll-match-photos figcaption {
+  margin-top: 4px;
+}
+.ll-match > div:last-child {
+  min-width: 0;
 }
 .ll-match h3 {
   font-size: 1.45rem;
@@ -1022,8 +1047,8 @@ label svg {
     gap: 14px;
     padding: 15px;
   }
-  .ll-match > img {
-    width: 85px;
+  .ll-match-photos {
+    flex-basis: 142px;
   }
   .ll-cardphoto {
     aspect-ratio: 1.44;
@@ -1085,9 +1110,9 @@ label svg {
   .ll-match {
     display: block;
   }
-  .ll-match > img {
-    float: right;
-    margin: 0 0 8px 8px;
+  .ll-match-photos {
+    max-width: 180px;
+    margin-bottom: 12px;
   }
   .ll-fields {
     grid-template-columns: 1fr;

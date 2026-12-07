@@ -21,6 +21,54 @@ import {
   type Mutate,
   type T,
 } from "./types";
+
+function MatchPhoto({ item, actor, t }: { item: Item; actor: string; t: T }) {
+  const src = imageUrl(item, actor);
+  const [failedUrl, setFailedUrl] = useState<string>();
+  return (
+    <figure>
+      {src && src !== failedUrl ? (
+        <img
+          src={src}
+          alt={item.title}
+          loading="lazy"
+          onError={() => setFailedUrl(src)}
+        />
+      ) : (
+        <span>
+          {src
+            ? t("Photo unavailable", "Foto tidak tersedia", "照片暂时无法显示")
+            : t("No photo", "Tiada foto", "无照片")}
+        </span>
+      )}
+      <figcaption>
+        {item.kind === "lost"
+          ? t("Lost item", "Barang hilang", "遗失物品")
+          : t("Found item", "Barang dijumpai", "拾获物品")}
+      </figcaption>
+    </figure>
+  );
+}
+
+function MatchPhotos({
+  lost,
+  found,
+  actor,
+  t,
+}: {
+  lost: Item;
+  found: Item;
+  actor: string;
+  t: T;
+}) {
+  return (
+    <div className="ll-match-photos">
+      <MatchPhoto item={lost} actor={actor} t={t} />
+      <MatchPhoto item={found} actor={actor} t={t} />
+    </div>
+  );
+}
+
 export function MatchForm({
   m,
   desk,
@@ -412,26 +460,34 @@ export default function Recovery({
               return (
                 lost &&
                 found && (
-                  <article key={m.lost + m.found} className="ll-case">
-                    <h3>{found.title}</h3>
-                    <p>
-                      {t(
-                        "Possible lost report",
-                        "Laporan kehilangan sepadan",
-                        "可能对应的遗失报告",
-                      )}{" "}
-                      · {lost.title} · {m.score}/100
-                    </p>
-                    <button
-                      className="ll-secondary"
-                      onClick={() => report(lost)}
-                    >
-                      {t(
-                        "View lost report",
-                        "Lihat laporan kehilangan",
-                        "查看遗失报告",
-                      )}
-                    </button>
+                  <article key={m.lost + m.found} className="ll-match">
+                    <MatchPhotos
+                      lost={lost}
+                      found={found}
+                      actor={desk.actor}
+                      t={t}
+                    />
+                    <div>
+                      <h3>{found.title}</h3>
+                      <p>
+                        {t(
+                          "Possible lost report",
+                          "Laporan kehilangan sepadan",
+                          "可能对应的遗失报告",
+                        )}{" "}
+                        · {lost.title} · {m.score}/100
+                      </p>
+                      <button
+                        className="ll-secondary"
+                        onClick={() => report(lost)}
+                      >
+                        {t(
+                          "View lost report",
+                          "Lihat laporan kehilangan",
+                          "查看遗失报告",
+                        )}
+                      </button>
+                    </div>
                   </article>
                 )
               );
@@ -458,7 +514,7 @@ export default function Recovery({
               l = desk.reports.find((r) => r.id === m.lost)!;
             return (
               <article className="ll-match" key={m.lost + m.found}>
-                {r.image && <img src={imageUrl(r, desk.actor)} alt="" />}
+                <MatchPhotos lost={l} found={r} actor={desk.actor} t={t} />
                 <div>
                   <span className="ll-score">
                     <Sparkles size={14} />
