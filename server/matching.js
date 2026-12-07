@@ -64,6 +64,17 @@ const places = {
 };
 const norm = (s) =>
   s.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").trim();
+const materials = /\b(?:leather|canvas|metal|plastic|wooden|kulit|kanvas|logam|plastik)\b/gu;
+const titleModifiers = new Set([
+  ...Object.values(colours).flatMap(terms => terms.flatMap(term => term.split(" "))),
+  "a", "an", "the", "my", "lost", "found", "missing", "item", "thing", "test",
+  "small", "large", "big", "new", "old", "barang", "hilang", "dijumpai", "saya",
+]);
+function itemName(title) {
+  const words = norm(title).replace(materials, "").match(/[\p{L}\p{N}]+/gu) || [];
+  const name = words.filter(word => !titleModifiers.has(word)).join(" ");
+  return /\p{L}{3}|[\u3400-\u9fff]{2}/u.test(name) ? name : "";
+}
 function features(text) {
   const words = norm(text).match(/[a-z0-9]+|[\u3400-\u9fff]/gu) || [];
   const grams = new Set(words);
@@ -109,7 +120,7 @@ function tagged(text, map) {
     .map(([k]) => k);
 }
 export function classify(text) {
-  const vec = features(text);
+  const vec = features(norm(text).replace(materials, ""));
   let best = 0,
     category = "other";
   for (const ex of training) {
@@ -148,7 +159,8 @@ export function compare(a, b) {
   }
   const locA = norm(a.location),
     locB = norm(b.location);
-  if (locA === locB || common(tagged(locA, places), tagged(locB, places))) {
+  const samePlace = !!locA && (locA === locB || common(tagged(locA, places), tagged(locB, places)));
+  if (samePlace) {
     score += 20;
     reasons.push("location");
   }
@@ -165,6 +177,14 @@ export function compare(a, b) {
   if (days <= 3) {
     score += 8;
     reasons.push("date");
+    // Two nearby reports can name the same item even when a category is "other".
+    if ((ca === "other" || cb === "other") && (samePlace || reasons.includes("area"))) {
+      const name = itemName(a.title);
+      if (name && name === itemName(b.title)) {
+        score += 46;
+        reasons.push("itemName");
+      }
+    }
   }
   if (cosine(features(at), features(bt)) > 0.22) {
     score += 10;

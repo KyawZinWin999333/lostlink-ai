@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { api } from "../server/api.js";
 import { localDb } from "../server/local-db.mjs";
-import { classify, compare } from "../server/matching.js";
+import { classify, compare, finderMatches } from "../server/matching.js";
 
 describe("isolated recovery desks", () => {
   let db: ReturnType<typeof localDb>;
@@ -61,6 +61,31 @@ describe("isolated recovery desks", () => {
     });
     expect(JSON.stringify(d)).not.toContain("star sticker");
     expect((await get("maya", "")).status).toBe(401);
+  });
+  it("matches an uncategorised item to its older misclassified counterpart on both desks", () => {
+    const lost = {
+      id: "lost-belt", owner: "owner", kind: "lost", title: "Black belt",
+      description: "Blackk", category: "other", status: "open", scope: "public",
+      state: "Kedah", area: "Alor setar", location: "University library", date: "2026-12-07",
+    };
+    const found = {
+      ...lost, id: "found-belt", owner: "finder", kind: "found", title: "Black Leather Belt",
+      description: "Black belt found in the hostel", category: "wallet",
+      area: "Alor Setar", location: "AIU", date: "2026-12-08",
+    };
+    expect(classify(found.title + " " + found.description)).toBe("other");
+    expect(classify("Black leather wallet")).toBe("wallet");
+    const pair = compare(lost, found);
+    expect(pair).toMatchObject({ lost: lost.id, found: found.id });
+    expect(pair.reasons).toContain("itemName");
+    expect(finderMatches([lost, found], found.owner)).toEqual([pair]);
+    expect(compare(lost, { ...found, title: "Black leather wallet" })).toBeNull();
+    expect(compare({ ...lost, title: "Black item" }, { ...found, title: "Black leather item" })).toBeNull();
+    expect(compare(lost, { ...found, area: "Langkawi" })).toBeNull();
+    expect(compare(lost, { ...found, date: "2026-11-01" })).toBeNull();
+    expect(compare(lost, { ...found, scope: "private-campus" })).toBeNull();
+    expect(compare(lost, { ...found, owner: lost.owner })).toBeNull();
+    expect(compare(lost, { ...found, status: "returned" })).toBeNull();
   });
   it("protects community reports, photos, proof and membership review", async () => {
     const jpg = "data:image/jpeg;base64,/9j/2Q==";

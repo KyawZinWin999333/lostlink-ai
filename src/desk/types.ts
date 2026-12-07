@@ -148,6 +148,7 @@ export const label = (t: T, status: string) =>
     umbrella: t("Umbrella", "Payung", "雨伞"),
     other: t("Other item", "Barangan lain", "其他物品"),
     category: t("Item type", "Jenis barang", "物品类别"),
+    itemName: t("Item name", "Nama barang", "物品名称"),
     colour: t("Colour", "Warna", "颜色"),
     location: t("Location", "Lokasi", "地点"),
     date: t("Date", "Tarikh", "日期"),
