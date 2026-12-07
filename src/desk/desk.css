@@ -1284,3 +1284,9 @@ label svg {
 }
 
 }
+.ll-pickup { margin: 1rem 0; padding: 1rem; border: 1px solid #cfdbd2; border-radius: 12px; background: #f6f9f4; color: #173e32; }
+.ll-pickup h3, .ll-counter-address p { margin: 0 0 .4rem; }
+.ll-pickup summary { cursor: pointer; }
+.ll-counter-address { display: flex; align-items: flex-start; gap: .6rem; margin: .7rem 0; }
+.ll-counter-address svg { flex-shrink: 0; }
+.ll-pickup form { margin-top:.7rem; }

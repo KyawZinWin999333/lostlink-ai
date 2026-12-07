@@ -168,6 +168,29 @@ it("creates a member-run channel, isolates private photos and completes a recove
   ).rejects.toThrow();
   await act("finder", { type: "review", id: claim, approve: true });
   await expect(act("owner", { type: "confirm", id: claim })).rejects.toThrow();
+  await expect(act("owner", { type: "issue", id: claim })).rejects.toThrow();
+  await act("finder", {
+    type: "proposeMeeting",
+    id: claim,
+    place: "Library entrance",
+    when: new Date(Date.now() + 86400000).toISOString(),
+  });
+  const meeting = (await view("owner")).meetings.find(
+    (m: any) => m.claim === claim,
+  );
+  expect((await view("outsider")).meetings).toHaveLength(0);
+  await expect(
+    act("finder", {
+      type: "acceptMeeting",
+      id: claim,
+      proposal: meeting.proposal,
+    }),
+  ).rejects.toThrow();
+  await act("owner", {
+    type: "acceptMeeting",
+    id: claim,
+    proposal: meeting.proposal,
+  });
   const { code } = await act("owner", { type: "issue", id: claim });
   expect(code).toMatch(/^[A-F0-9]{12}$/);
   for (let i = 0; i < 5; i++)
@@ -223,5 +246,122 @@ it("keeps legacy reports, detects stale edits and refuses anonymous writes", asy
   ).toMatchObject({ state: "", scope: "public" });
   await pg.exec("set role anon");
   await expect(pg.query("select public.lostlink_snapshot()")).rejects.toThrow();
+  await pg.exec("set role authenticated");
+});
+
+it("requires physical counter receipt, the assigned staff member, an approved claim and owner confirmation", async () => {
+  const { channel } = await act("member", {
+    type: "createChannel",
+    name: "Pickup campus",
+    category: "university",
+    description: "",
+    state: "Selangor",
+    area: "Shah Alam",
+  });
+  const point = crypto.randomUUID();
+  await pg.exec("reset role");
+  await pg.query(
+    "insert into private.collection_points(id,community_id,staff_id,name,address,hours,state,town) values($1,$2,$3,'Practice counter','Ground floor','Weekdays 9–5','Selangor','Shah Alam')",
+    [point, channel, ids.member],
+  );
+  await pg.exec("set role authenticated");
+  for (const actor of ["owner", "finder"]) {
+    await act(actor, { type: "join", channel });
+    await act("member", {
+      type: "admit",
+      channel,
+      user: ids[actor],
+      approve: true,
+    });
+  }
+  const found = crypto.randomUUID(),
+    lost = crypto.randomUUID();
+  await expect(
+    act("finder", {
+      ...details,
+      type: "report",
+      kind: "found",
+      id: found,
+      scope: "public",
+      point,
+    }),
+  ).rejects.toThrow();
+  await act("finder", {
+    ...details,
+    type: "report",
+    kind: "found",
+    id: found,
+    scope: channel,
+    point,
+  });
+  await act("owner", {
+    ...details,
+    type: "report",
+    kind: "lost",
+    id: lost,
+    scope: channel,
+  });
+  expect((await view("outsider")).points).toHaveLength(0);
+  expect((await view("owner")).pickups).toHaveLength(0);
+  const { claim } = await act("owner", {
+    type: "claim",
+    lost,
+    found,
+    proof: "Marked blue card",
+    score: 98,
+    reasons: ["category"],
+  });
+  await act("finder", { type: "review", id: claim, approve: true });
+  await expect(act("owner", { type: "issue", id: claim })).rejects.toThrow();
+  await expect(
+    act("finder", { type: "receiveDropoff", found, point }),
+  ).rejects.toThrow();
+  await act("member", { type: "receiveDropoff", found, point });
+  await expect(
+    act("finder", { type: "cancelDropoff", found }),
+  ).rejects.toThrow();
+  await expect(
+    act("finder", {
+      type: "proposeMeeting",
+      id: claim,
+      place: "Exit gate",
+      when: new Date(Date.now() + 86400000).toISOString(),
+    }),
+  ).rejects.toThrow();
+  expect(
+    (await view("member")).pickups.find((d: any) => d.found === found)
+      .releaseClaim,
+  ).toBe(claim);
+  expect(
+    (await view("owner")).pickups.find((d: any) => d.found === found)
+      .releaseClaim,
+  ).toBeNull();
+  const { code } = await act("owner", { type: "issue", id: claim });
+  await expect(
+    act("finder", { type: "redeem", id: claim, code }),
+  ).rejects.toThrow();
+  await expect(
+    act("outsider", { type: "redeem", id: claim, code }),
+  ).rejects.toThrow();
+  expect(
+    (await act("member", { type: "redeem", id: claim, code: "wrong" })).error,
+  ).toBeTruthy();
+  await act("member", { type: "redeem", id: claim, code });
+  await expect(
+    act("member", { type: "redeem", id: claim, code }),
+  ).rejects.toThrow();
+  await act("owner", { type: "confirm", id: claim });
+  expect(
+    (await view("owner")).claims.find((c: any) => c.id === claim).status,
+  ).toBe("returned");
+  await pg.exec("reset role");
+  expect(
+    (
+      await pg.query(
+        "select received_by,released_by from private.collection_custody where found_id=$1",
+        [found],
+      )
+    ).rows[0],
+  ).toEqual({ received_by: ids.member, released_by: ids.member });
   await pg.exec("set role authenticated");
 });

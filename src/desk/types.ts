@@ -56,7 +56,36 @@ export type Channel = {
   pending: boolean;
   requests: string[];
 };
+export type Point = {
+  id: string;
+  scope: string;
+  name: string;
+  address: string;
+  hours: string;
+  state: string;
+  town: string;
+  staff: boolean;
+  enabled: boolean;
+};
+export type Pickup = {
+  found: string;
+  point: string;
+  received?: string;
+  released?: string;
+  releaseClaim?: string;
+};
+export type Meeting = {
+  claim: string;
+  place: string;
+  when: string;
+  proposer: string;
+  proposal: string;
+  agreed?: string;
+};
 export type Desk = {
+  points?: Point[];
+  pickups?: Pickup[];
+  meetings?: Meeting[];
   revision: number;
   actor: string;
   channels: Channel[];

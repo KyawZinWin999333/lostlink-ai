@@ -1,3 +1,9 @@
+import {
+  pickupView,
+  dropAction,
+  isCounterStaff,
+  directMeeting,
+} from "./pickup.js";
 import { classify, compare } from "./matching.js";
 import geography from "../shared/malaysia.json" with { type: "json" };
 import { upgradeDesk, channelTypes, channelView } from "./channels.js";
@@ -195,6 +201,7 @@ export function view(s, u, revision, roster = people) {
       };
     });
   return {
+    ...pickupView(s, u),
     revision,
     actor: u.id,
     channels: s.channels.map((ch) => channelView(ch, u.id)),
@@ -221,6 +228,8 @@ const digest = async (text) =>
 export async function apply(s, u, a) {
   const now = new Date().toISOString();
   const report = (id) => s.reports.find((r) => r.id === id);
+  if (["chooseCounter", "receiveDropoff", "cancelDropoff"].includes(a.type))
+    return dropAction(s, u, a, fail);
   if (a.type === "createChannel") {
     const name = string(a.name, 90, 3).replace(/\s+/g, " ");
     const state = allowed(a.state, states),
@@ -263,6 +272,8 @@ export async function apply(s, u, a) {
     return {};
   }
   if (a.type === "report" || a.type === "edit") {
+    if (a.type === "edit" && s.pickups?.some((d) => d.found === a.id))
+      fail(409, "Cancel the counter drop-off before editing.");
     const old = a.type === "edit" ? report(a.id) : null;
     if (
       a.type === "edit" &&
@@ -335,9 +346,18 @@ export async function apply(s, u, a) {
     if (a.photo) r.image = "/api/photos/" + crypto.randomUUID();
     if (old) s.reports[s.reports.indexOf(old)] = r;
     else s.reports.unshift(r);
+    if (a.type === "report" && a.point)
+      dropAction(
+        s,
+        u,
+        { type: "chooseCounter", found: r.id, point: a.point },
+        fail,
+      );
     return { report: r.id, photo: r.image };
   }
   if (a.type === "claim") {
+    if (isCounterStaff(u) && s.pickups?.some((d) => d.found === a.found))
+      fail(403, "Assigned staff cannot claim this item.");
     const m = matches(s, u).find(
       (p) => p.lost === a.lost && p.found === a.found,
     );
@@ -398,7 +418,13 @@ export async function apply(s, u, a) {
     return {};
   }
   if (c.status !== "approved") fail(409, "An approved claim is required.");
+  const drop = s.pickups?.find((d) => d.found === c.found);
+  if (["acceptMeeting", "proposeMeeting"].includes(a.type))
+    return directMeeting(s, u, c, a, fail);
   if (a.type === "issue") {
+    const meeting = s.meetings?.find((m) => m.claim === c.id);
+    if (drop ? !drop.received : meeting ? !meeting.agreed : !c.expires)
+      fail(409, "Wait for counter receipt or agree on a meeting.");
     if (u.id !== c.owner || c.finderAt)
       fail(
         403,
@@ -415,7 +441,11 @@ export async function apply(s, u, a) {
     return { code };
   }
   if (a.type === "redeem") {
-    if (u.id !== c.finder || c.finderAt)
+    if (
+      (drop ? !isCounterStaff(u) || !drop.received : u.id !== c.finder) ||
+      u.id === c.owner ||
+      c.finderAt
+    )
       fail(403, "Only the finder can verify a new collection.");
     if (!c.hash || Date.parse(c.expires) <= Date.now() || c.attempts >= 5)
       fail(409, "Ask the owner for a new code.");
@@ -423,6 +453,10 @@ export async function apply(s, u, a) {
     if ((await digest(code)) !== c.hash) {
       c.attempts++;
       return { error: "The code did not match." };
+    }
+    if (drop) {
+      drop.released = now;
+      drop.releasedBy = u.id;
     }
     c.finderAt = now;
     delete c.hash;

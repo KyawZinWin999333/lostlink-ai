@@ -1,3 +1,4 @@
+import { ClaimPickup, StaffQueue } from "./Pickup";
 import { useState } from "react";
 import {
   Sparkles,
@@ -118,6 +119,13 @@ function ClaimCard({
   const item = desk.reports.find((r) => r.id === c.found),
     owner = desk.actor === c.owner,
     finder = desk.actor === c.finder;
+  const drop = desk.pickups?.find((d) => d.found === c.found);
+  const meeting = desk.meetings?.find((m) => m.claim === c.id);
+  const ready = drop
+    ? !!drop.received
+    : meeting
+      ? !!meeting.agreed
+      : !!c.expires || !desk.points;
   async function act(type: string, extra: Record<string, unknown> = {}) {
     setBusy(true);
     setErr("");
@@ -218,14 +226,21 @@ function ClaimCard({
           )}
         </p>
       )}
-      {c.status === "approved" && !c.finderAt && owner && (
+      <ClaimPickup desk={desk} claim={c} t={t} mutate={mutate} />
+      {c.status === "approved" && ready && !c.finderAt && owner && (
         <div className="ll-codebox">
           <p>
-            {t(
-              "Meet the finder and show your one-time collection code.",
-              "Temui penemu dan tunjukkan kod serahan sekali guna.",
-              "与拾获者见面并出示一次性交接码。",
-            )}
+            {drop
+              ? t(
+                  "Show this code to the staff at the collection point.",
+                  "Tunjukkan kod ini kepada petugas kaunter.",
+                  "请向领取点工作人员出示此码。",
+                )
+              : t(
+                  "Meet the finder and show your one-time collection code.",
+                  "Temui penemu dan tunjukkan kod serahan sekali guna.",
+                  "与拾获者见面并出示一次性交接码。",
+                )}
           </p>
           {key && <strong className="ll-code">{key}</strong>}
           <button
@@ -248,7 +263,7 @@ function ClaimCard({
           )}
         </div>
       )}
-      {c.status === "approved" && finder && !c.finderAt && (
+      {c.status === "approved" && ready && !drop && finder && !c.finderAt && (
         <form
           className="ll-form"
           onSubmit={(e) => {
@@ -353,6 +368,7 @@ export default function Recovery({
           </p>
         </div>
       </div>
+      <StaffQueue desk={desk} t={t} mutate={mutate} />
       <section className="ll-section">
         <h2>
           {t("Possible matches", "Padanan berpotensi", "潜在匹配")}{" "}
@@ -415,7 +431,11 @@ export default function Recovery({
         {desk.claims.length ? (
           desk.claims.map((c) => (
             <ClaimCard
-              key={desk.actor + c.id}
+              key={
+                desk.actor +
+                c.id +
+                (desk.meetings?.find((m) => m.claim === c.id)?.proposal || "")
+              }
               c={c}
               desk={desk}
               t={t}

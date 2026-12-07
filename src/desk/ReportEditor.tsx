@@ -1,3 +1,4 @@
+import { availablePoints } from "./Pickup";
 import { useState, type FormEvent } from "react";
 import { ImagePlus, Search, Tag } from "lucide-react";
 import type { Desk, Item, Lang, Mutate, T } from "./types";
@@ -60,6 +61,17 @@ export default function ReportEditor({
     [busy, setBusy] = useState(false),
     [reading, setReading] = useState(false),
     [error, setError] = useState("");
+  const [region, setRegion] = useState({
+    scope: channelId || "public",
+    state: channel?.state || "",
+    area: channel?.area || "",
+  });
+  const counters = availablePoints(
+    desk,
+    region.scope,
+    region.state,
+    region.area,
+  );
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy || reading) return;
@@ -84,7 +96,19 @@ export default function ReportEditor({
     }
   }
   return (
-    <form className="ll-form" onSubmit={save}>
+    <form
+      className="ll-form"
+      onSubmit={save}
+      onChange={(e) => {
+        const el: EventTarget = e.target;
+        if (
+          !(el instanceof HTMLInputElement || el instanceof HTMLSelectElement)
+        )
+          return;
+        if (["scope", "state", "area"].includes(el.name))
+          setRegion((v) => ({ ...v, [el.name]: el.value }));
+      }}
+    >
       {!item && (
         <div className="ll-switch">
           <button
@@ -205,6 +229,38 @@ export default function ReportEditor({
           )}
         </label>
       </div>
+      {!item && kind === "found" && desk.points && (
+        <label>
+          {t("Collection method", "Cara pengambilan", "领取方式")}
+          <select
+            key={region.scope + region.state}
+            name="point"
+            defaultValue=""
+          >
+            <option value="">
+              {t(
+                "Keep for direct handover",
+                "Simpan untuk serahan terus",
+                "保管并当面交还",
+              )}
+            </option>
+            {counters.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} · {p.town}
+              </option>
+            ))}
+          </select>
+          {!counters.length && region.state && (
+            <small>
+              {t(
+                "No participating counter for this board and state.",
+                "Tiada kaunter bagi papan dan negeri ini.",
+                "此公告板和州暂无合作柜台。",
+              )}
+            </small>
+          )}
+        </label>
+      )}
       <label className="ll-photo">
         <ImagePlus size={20} />
         {t(

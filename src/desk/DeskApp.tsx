@@ -1,3 +1,4 @@
+import { FinderPickup } from "./Pickup";
 import {
   useCallback,
   useEffect,
@@ -811,7 +812,16 @@ export default function DeskApp({
                 </div>
               ))}
             </dl>
+            <FinderPickup
+              desk={desk}
+              item={
+                desk.reports.find((r) => r.id === dialog.item.id) || dialog.item
+              }
+              mutate={mutate}
+              t={t}
+            />
             {actor === dialog.item.owner &&
+              !desk.pickups?.some((d) => d.found === dialog.item.id) &&
               dialog.item.status === "open" &&
               !desk.claims.some(
                 (c) =>

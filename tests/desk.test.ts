@@ -104,6 +104,16 @@ describe("isolated recovery desks", () => {
       (await post("amir", { type: "review", id, approve: true })).status,
     ).toBe(200);
     expect((await post("maya", { type: "confirm", id })).status).toBe(403);
+    await post("amir", {
+      type: "proposeMeeting",
+      id,
+      place: "Test reception",
+      when: new Date(Date.now() + 86400000).toISOString(),
+    });
+    const proposal = (await read("maya")).meetings.find(
+      (m: { claim: string }) => m.claim === id,
+    ).proposal;
+    await post("maya", { type: "acceptMeeting", id, proposal });
     const { result } = await (await post("maya", { type: "issue", id })).json();
     expect(result.code).toMatch(/^[0-9A-F]{10}$/);
     expect(JSON.stringify(await read("amir"))).not.toContain(result.code);
@@ -171,6 +181,16 @@ describe("isolated recovery desks", () => {
     expect((await read()).claims[0].status).toBe("rejected");
     const id = await claim();
     await post("amir", { type: "review", id, approve: true });
+    await post("amir", {
+      type: "proposeMeeting",
+      id,
+      place: "Test reception",
+      when: new Date(Date.now() + 86400000).toISOString(),
+    });
+    const proposal = (await read("maya")).meetings.find(
+      (m: { claim: string }) => m.claim === id,
+    ).proposal;
+    await post("maya", { type: "acceptMeeting", id, proposal });
     const first = (await (await post("maya", { type: "issue", id })).json())
       .result.code;
     for (let i = 0; i < 5; i++)

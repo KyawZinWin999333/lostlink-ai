@@ -18,11 +18,31 @@ The release ZIP also includes the compiled site in `dist/`. After `npm ci`, run 
 
 ## Database setup
 
-The recovery migration has already been applied to the connected LostLink production project. No SQL setup is needed to run this release against that project.
+The recovery and collection point migrations have already been applied to the connected LostLink production project. No SQL setup is needed to run this release against that project.
 
-For a new Supabase project, open its SQL Editor and run the files in `supabase/migrations/` in filename order, starting with the baseline. For an existing installation that only has the LostLink baseline, apply the file ending in `_live_recovery.sql`. Set the new project's public URL and publishable key in `.env.local`. Reports without a recorded state appear under **All Malaysia**.
+For a new Supabase project, open its SQL Editor and run the files in `supabase/migrations/` in filename order, starting with the baseline. For an existing installation that only has the LostLink baseline, apply the recovery and collection point migrations in order. If live recovery is already installed, apply only the collection point migration. Set the new project's public URL and publishable key in `.env.local`. Reports without a recorded state appear under **All Malaysia**.
 
 The production app uses Supabase Auth for accounts, PostgreSQL for reports, communities, claims and handovers, and the private `report-images` bucket for photos. The live data adapter is in `src/desk/live.ts`. The migrations include the access policies and the functions that check each action.
+
+### Collecting an item
+
+A finder chooses a collection method on the found report form or opens an existing found item under **My reports** to choose a counter. Available counters match the report’s board and state. Counters in the same town appear first. A finder can cancel the selection before staff receive the item.
+
+For the practice campus in Shah Alam, use the green bottle or cream tote. Ben chooses **Test Campus Security Counter**. In **Recovery desk → Counter desk**, Mei confirms physical receipt. Aina claims the matching found item and Ben approves the proof. Once both receipt and approval are recorded, Aina sees the building, counter, town, hours and collection code. Mei verifies the code at the counter and releases the item. Aina confirms receipt to complete the return.
+
+For a direct handover, the owner or finder proposes a public meeting place and Malaysia time on the approved claim. The other person accepts. The finder verifies the owner's code. A replacement proposal requires fresh agreement and expires any previous code. Both participants can see the meeting details.
+
+Only a project operator can register a partner counter after the organisation confirms its address, opening hours and designated staff account. Use a channel member as staff for a campus counter. In the SQL Editor, supply the agreed values and account identifiers:
+
+```sql
+insert into private.collection_points
+  (community_id, staff_id, name, address, hours, state, town)
+values
+  (:channel_uuid, :staff_user_uuid, :counter_name, :building_and_counter,
+   :opening_hours_myt, :malaysian_state, :town);
+```
+
+Use SQL literals in place of the placeholders. A null community identifier registers a public-board counter. Set `enabled = false` to stop new drop-offs while existing items remain available for collection. The Shah Alam test counter is fictional. Staff receipt and release identities and timestamps are kept in `private.collection_custody`.
 
 ### Deploy on Vercel
 
@@ -34,7 +54,7 @@ Suggested matches are ranked in the browser from reports the signed-in account m
 
 1. Sign in as the finder and report a black wallet found near the library in Shah Alam, Selangor. Add a private clue and a verification question.
 2. From another browser or private window, sign in as the owner and report a lost black wallet at the same library. Open **Recovery desk**, choose the match and submit proof.
-3. As the finder, approve the claim. As the owner, generate a code. Have the finder redeem it, then confirm receipt as the owner. Both users should see **Returned** after refreshing.
+3. As the finder, approve the claim and suggest a public meeting place and time in **Recovery desk**. As the owner, accept the meeting and generate a code. Have the finder redeem it, then confirm receipt as the owner. Both users should see **Returned** after refreshing.
 4. Create a channel and post a photo there. A third account should see the directory entry and be able to request membership. Only after approval should it see the report and photo.
 
 ## Optional practice mode
@@ -45,7 +65,7 @@ Run `npm ci` and `npm run dev:desk` using Node 24. The recovery desk starts with
 
 1. Start as Maya Tan. In **Recovery desk**, open the black-wallet match and submit the private proof that a blue library card with a star sticker is in the left card slot.
 2. Use the initials at the top right to switch to Amir Hakim. Review the proof, compare the private clue and approve the claim.
-3. As Maya, generate the collection code. As Amir, verify the code. Switch back to Maya to confirm receipt. Refresh the page to see both reports marked returned.
+3. As Amir, propose a public meeting place and time under the claim. As Maya, accept it and generate the collection code. As Amir, verify the code. Switch back to Maya to confirm receipt. Refresh the page to see both reports marked returned.
 4. To test channel access, open **Channels** as Priya and choose **Create channel**. Select an organisation type, state or federal territory, and town or area. Save the channel and use **Post in channel** to add a report.
 5. Switch to Maya, open the same channel and choose **Request to join**. Switch back to Priya and approve Maya under **Membership requests**. Maya can now see that channel’s reports. The original demo campus channel is owned by Aina.
 
@@ -57,4 +77,13 @@ The Malaysia noticeboard covers all 13 states and three federal territories. Fil
 - `server/matching.js` uses multilingual labelled text examples and weighted word/character features to infer a category. Category, colour, location, date and descriptive overlap contribute to a ranking score. The score is a similarity measure. Users can review and set the category. Photo suggestions use a small local reference set of wallets, keys, bags, bottles and earbuds and appear only for close visual matches. Other photos can still be attached. No external model or API key is needed.
 - Photos and private verification clues are access-checked on the server. Only the owner can issue a handover code. The database stores its SHA-256 digest. A new code replaces the previous one, expires after 24 hours and permits five attempts. The finder verifies the code and the owner confirms receipt.
 - `npm test` covers reporting, visibility, concurrent saves, verification and the full return. `npm run build:desk` type-checks and creates a Worker with embedded assets. Hosted storage uses the SQL migration under `drizzle/`.
-- `tests/live-db.test.ts` executes both release SQL files on an embedded PostgreSQL engine and tests the authenticated database functions and row policies with separate identities. The release was also checked on the LostLink production project with two temporary confirmed accounts. The check covered password sign-in, channel approval, a private photo upload and download, a Malay–English match, claim approval, collection code redemption and a completed return on both accounts. Delivery of new-account confirmation email was outside that check.
+- `tests/live-db.test.ts` executes the release migrations on an embedded PostgreSQL engine and tests the authenticated database functions and row policies with separate identities. The release was also checked on the LostLink production project with two temporary confirmed accounts. The check covered password sign-in, channel approval, a private photo upload and download, a Malay–English match, claim approval, collection code redemption and a completed return on both accounts. Delivery of new-account confirmation email was outside that check.
+
+## Release verification notes (7 December 2026)
+
+- The production deployment must use the normal Vite production build (`npm run build`). It selects the authenticated Supabase application by default. Do not use `npm run dev:desk` for the judge-facing live application; that command starts the isolated local demo workspace.
+- The hosted preview shown during development can run the demo workspace with fictional profiles. A profile labelled **Demo** is not a signed-in Supabase account. For the live application, sign in or create an account; the header should show the account name and a **Sign out** control.
+- The live Supabase project has 11 public tables with RLS enabled, 22 public RLS policies, the private `report-images` bucket, and the authenticated `lostlink_snapshot` / `lostlink_apply` RPCs. The baseline, recovery functions and collection point schema are recorded under `supabase/migrations/`.
+- `supabase/manual_sql/20261207_release_hardening.sql` records additional production hardening applied after the release migrations. It is deliberately stored outside `supabase/migrations/` because it was applied directly to the already-provisioned production database rather than generated through the Supabase CLI migration workflow. Apply it after the release migrations on a fresh project.
+- Supabase's remaining security advisor warning is leaked-password protection disabled in Auth settings. Enable it in the Supabase Dashboard under Authentication / Security and test password sign-up after changing it. Performance advisor unused-index notices are informational on a low-traffic project.
+- A fresh dependency install and TypeScript build were not verified in the packaging environment because npm registry DNS access was unavailable. Run `npm ci`, `npm test`, and `npm run build` in Node 24 before pushing/deploying. The included `dist/` assets passed file-reference integrity checks; this is not a substitute for a fresh build.
