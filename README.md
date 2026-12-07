@@ -20,9 +20,15 @@ The release ZIP also includes the compiled site in `dist/`. After `npm ci`, run 
 
 The recovery and collection point migrations have already been applied to the connected LostLink production project. No SQL setup is needed to run this release against that project.
 
-For a new Supabase project, open its SQL Editor and run the files in `supabase/migrations/` in filename order, starting with the baseline. For an existing installation that only has the LostLink baseline, apply the recovery and collection point migrations in order. If live recovery is already installed, apply only the collection point migration. Set the new project's public URL and publishable key in `.env.local`. Reports without a recorded state appear under **All Malaysia**.
+For a new Supabase project, open its SQL Editor and run the files in `supabase/migrations/` in filename order, starting with the baseline. For an existing installation that only has the LostLink baseline, apply the recovery and collection point migrations in order. Existing installations should apply each later migration in filename order, including collection points and invitations/messages. Set the new project's public URL and publishable key in `.env.local`. Reports without a recorded state appear under **All Malaysia**.
 
 The production app uses Supabase Auth for accounts, PostgreSQL for reports, communities, claims and handovers, and the private `report-images` bucket for photos. The live data adapter is in `src/desk/live.ts`. The migrations include the access policies and the functions that check each action.
+
+### Invitations and contacting a finder
+
+Each owner-managed community has an invite link under **Channels → your channel → Invite people**. A new link is valid for seven days. The owner can copy, replace or disable it. An invited user signs in, opens the link and requests access. Until the owner approves the request, the reports, photos and matches stay private. Existing members retain their access.
+
+Open **Recovery desk** to see possible matches for your own lost or found reports. Matching stays within the same board. A claimant selects a match, supplies ownership proof and can send the finder a private message. Both can reply in **Claims & handovers** while the claim is open. The channel manager can review ownership proof where permitted. Replies are visible only to the two participants. The open recovery desk refreshes approximately every 15 seconds. Match suggestions and replies are delivered inside the app.
 
 ### Collecting an item
 
@@ -55,7 +61,7 @@ Suggested matches are ranked in the browser from reports the signed-in account m
 1. Sign in as the finder and report a black wallet found near the library in Shah Alam, Selangor. Add a private clue and a verification question.
 2. From another browser or private window, sign in as the owner and report a lost black wallet at the same library. Open **Recovery desk**, choose the match and submit proof.
 3. As the finder, approve the claim and suggest a public meeting place and time in **Recovery desk**. As the owner, accept the meeting and generate a code. Have the finder redeem it, then confirm receipt as the owner. Both users should see **Returned** after refreshing.
-4. Create a channel and post a photo there. A third account should see the directory entry and be able to request membership. Only after approval should it see the report and photo.
+4. Create a channel and post a photo there. A third account can see the directory entry and use the owner’s invite link to request membership. Only after approval should it see the report and photo.
 
 ## Optional practice mode
 
@@ -67,7 +73,7 @@ Run `npm ci` and `npm run dev:desk` using Node 24. The recovery desk starts with
 2. Use the initials at the top right to switch to Amir Hakim. Review the proof, compare the private clue and approve the claim.
 3. As Amir, propose a public meeting place and time under the claim. As Maya, accept it and generate the collection code. As Amir, verify the code. Switch back to Maya to confirm receipt. Refresh the page to see both reports marked returned.
 4. To test channel access, open **Channels** as Priya and choose **Create channel**. Select an organisation type, state or federal territory, and town or area. Save the channel and use **Post in channel** to add a report.
-5. Switch to Maya, open the same channel and choose **Request to join**. Switch back to Priya and approve Maya under **Membership requests**. Maya can now see that channel’s reports. The original demo campus channel is owned by Aina.
+5. Copy the invite link, then switch to Maya and open it and choose **Request to join**. Switch back to Priya and approve Maya under **Membership requests**. Maya can now see that channel’s reports. The original demo campus channel is owned by Aina.
 
 The Malaysia noticeboard covers all 13 states and three federal territories. Filter by state and town or area, or search report text and landmarks. Older reports without a known location are available under **All Malaysia**. Channel names and descriptions appear in the directory. Channel reports, uploaded photos and possible matches require membership. Each report goes to one board, and matching stays within that board. Users can switch between English, Bahasa Melayu and Simplified Chinese. Reports keep their original wording.
 

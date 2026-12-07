@@ -1,3 +1,4 @@
+import ClaimConversation from "./ClaimConversation";
 import { ClaimPickup, StaffQueue } from "./Pickup";
 import { useState } from "react";
 import {
@@ -41,10 +42,17 @@ export function MatchForm({
       className="ll-form"
       onSubmit={async (e) => {
         e.preventDefault();
-        const proof = new FormData(e.currentTarget).get("proof");
+        const fields = new FormData(e.currentTarget);
+        const proof = fields.get("proof");
         setBusy(true);
         try {
-          await mutate({ type: "claim", found: m.found, lost: m.lost, proof });
+          await mutate({
+            type: "claim",
+            found: m.found,
+            lost: m.lost,
+            proof,
+            message: fields.get("message"),
+          });
           done();
         } catch (e) {
           setError((e as Error).message);
@@ -84,6 +92,16 @@ export function MatchForm({
               "拾获者和频道创建者可以查看你的回答。",
             )}
       </small>
+      {desk.messages && (
+        <label>
+          {t(
+            "Message to finder (optional)",
+            "Mesej kepada penemu (pilihan)",
+            "给拾获者留言（可选）",
+          )}
+          <textarea name="message" maxLength={1000} rows={2} />
+        </label>
+      )}
       {error && (
         <p role="alert" className="ll-error">
           {error}
@@ -226,6 +244,7 @@ function ClaimCard({
           )}
         </p>
       )}
+      <ClaimConversation desk={desk} c={c} mutate={mutate} t={t} />
       <ClaimPickup desk={desk} claim={c} t={t} mutate={mutate} />
       {c.status === "approved" && ready && !c.finderAt && owner && (
         <div className="ll-codebox">
@@ -368,6 +387,57 @@ export default function Recovery({
           </p>
         </div>
       </div>
+      {!!desk.finderMatches?.length && (
+        <section className="ll-section">
+          <h2>
+            {t(
+              "Matches for items you found",
+              "Padanan untuk barang yang anda jumpa",
+              "您拾获物品的匹配",
+            )}
+          </h2>
+          {desk.finderMatches
+            .filter(
+              (m) =>
+                !desk.claims.some(
+                  (c) =>
+                    c.lost === m.lost &&
+                    c.found === m.found &&
+                    c.status !== "rejected",
+                ),
+            )
+            .map((m) => {
+              const lost = desk.reports.find((r) => r.id === m.lost),
+                found = desk.reports.find((r) => r.id === m.found);
+              return (
+                lost &&
+                found && (
+                  <article key={m.lost + m.found} className="ll-case">
+                    <h3>{found.title}</h3>
+                    <p>
+                      {t(
+                        "Possible lost report",
+                        "Laporan kehilangan sepadan",
+                        "可能对应的遗失报告",
+                      )}{" "}
+                      · {lost.title} · {m.score}/100
+                    </p>
+                    <button
+                      className="ll-secondary"
+                      onClick={() => report(lost)}
+                    >
+                      {t(
+                        "View lost report",
+                        "Lihat laporan kehilangan",
+                        "查看遗失报告",
+                      )}
+                    </button>
+                  </article>
+                )
+              );
+            })}
+        </section>
+      )}
       <StaffQueue desk={desk} t={t} mutate={mutate} />
       <section className="ll-section">
         <h2>

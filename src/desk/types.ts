@@ -83,6 +83,15 @@ export type Meeting = {
   agreed?: string;
 };
 export type Desk = {
+  invites?: Record<string, { token: string | null; expires: string }>;
+  messages?: {
+    id: string;
+    claim: string;
+    sender: string;
+    body: string;
+    sent: string;
+  }[];
+  finderMatches?: Omit<Match, "question">[];
   points?: Point[];
   pickups?: Pickup[];
   meetings?: Meeting[];

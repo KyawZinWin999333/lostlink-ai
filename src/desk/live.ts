@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { classify, compare } from "../../server/matching.js";
+import { classify, compare, finderMatches } from "../../server/matching.js";
 import type { Action, Desk, Result, Match } from "./types";
 
 export type LiveDesk = {
@@ -57,6 +57,7 @@ export function createLiveDesk(db: SupabaseClient, userId: string): LiveDesk {
       }
     }
     desk.matches = matches.sort((a, b) => b.score - a.score);
+    desk.finderMatches = finderMatches(desk.reports, userId);
     return desk;
   }
   async function save(input: Action, desk: Desk) {

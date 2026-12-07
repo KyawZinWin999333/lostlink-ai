@@ -1290,3 +1290,9 @@ label svg {
 .ll-counter-address { display: flex; align-items: flex-start; gap: .6rem; margin: .7rem 0; }
 .ll-counter-address svg { flex-shrink: 0; }
 .ll-pickup form { margin-top:.7rem; }
+.ll-invite, .ll-conversation { display:grid; gap:.7rem; margin:.8rem 0; }
+.ll-invite label { display:grid; gap:.4rem; }
+.ll-invite input { width:100%; min-width:0; font:inherit; padding:.55rem; }
+.ll-conversation h4,.ll-note p { margin:0; }
+.ll-note { padding:.6rem .8rem; background:#f0f5ee; border-radius:8px; }
+.ll-note p { white-space:pre-wrap; overflow-wrap:anywhere; }

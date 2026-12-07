@@ -161,7 +161,12 @@ function SignIn({ target }: { target: Page }) {
         });
         if (error) setError(error.message);
         else if (data.session) window.location.hash = destination;
-        else setSent("Check your email to confirm your account, then sign in.");
+        else
+          setSent(
+            destination.startsWith("community/")
+              ? "Confirm your email, then reopen your invitation link and sign in to request membership."
+              : "Check your email to confirm your account, then sign in.",
+          );
         return;
       }
       const result = await supabase.auth.signInWithPassword({

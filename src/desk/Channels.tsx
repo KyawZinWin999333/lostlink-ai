@@ -1,3 +1,4 @@
+import InvitePanel from "./InvitePanel";
 import { useState, type ReactNode, type FormEvent } from "react";
 import {
   ArrowLeft,
@@ -32,6 +33,7 @@ const channelType = (t: T, category: string) =>
 export default function Channels({
   desk,
   selected,
+  inviteToken,
   t,
   mutate,
   post,
@@ -39,6 +41,7 @@ export default function Channels({
 }: {
   desk: Desk;
   selected: string;
+  inviteToken?: string;
   t: T;
   mutate: Mutate;
   post: (id: string) => void;
@@ -108,6 +111,9 @@ export default function Channels({
           </div>
         </div>
         {err}
+        {owner && desk.invites && (
+          <InvitePanel channel={channel} desk={desk} mutate={mutate} t={t} />
+        )}
         {channel.joined ? (
           <>
             <div className="ll-sectionhead">
@@ -145,21 +151,34 @@ export default function Channels({
                     "Permohonan anda sedang menunggu semakan pemilik saluran.",
                     "您的申请正在等待频道创建者审核。",
                   )
-                : t(
-                    "Request to join to see reports, post an item and receive matches here.",
-                    "Mohon keahlian untuk melihat laporan, melapor barang dan menerima padanan di sini.",
-                    "申请加入以查看报告、发布物品并接收匹配。",
-                  )}
+                : channel.owner && !inviteToken && desk.invites
+                  ? t(
+                      "Ask the channel owner for an invitation link.",
+                      "Minta pautan jemputan daripada pemilik saluran.",
+                      "请向频道创建者索取邀请链接。",
+                    )
+                  : t(
+                      "Request to join to see reports, post an item and receive matches here.",
+                      "Mohon keahlian untuk melihat laporan, melapor barang dan menerima padanan di sini.",
+                      "申请加入以查看报告、发布物品并接收匹配。",
+                    )}
             </p>
-            {!channel.pending && (
-              <button
-                className="ll-primary"
-                disabled={busy}
-                onClick={() => act({ type: "join", channel: channel.id })}
-              >
-                {t("Request to join", "Mohon keahlian", "申请加入")}
-              </button>
-            )}
+            {!channel.pending &&
+              (!channel.owner || inviteToken || !desk.invites) && (
+                <button
+                  className="ll-primary"
+                  disabled={busy}
+                  onClick={() =>
+                    act({
+                      type: "join",
+                      channel: channel.id,
+                      invite: inviteToken,
+                    })
+                  }
+                >
+                  {t("Request to join", "Mohon keahlian", "申请加入")}
+                </button>
+              )}
           </div>
         )}
         {owner && (
@@ -283,6 +302,13 @@ export default function Channels({
             )}
             <textarea rows={2} name="description" maxLength={360} />
           </label>
+          <p className="ll-hint">
+            {t(
+              "Your channel will have a shareable invitation link. You approve who joins.",
+              "Saluran anda akan ada pautan jemputan. Anda meluluskan ahli baharu.",
+              "创建频道后，您将获得邀请链接，并可审核入会申请。",
+            )}
+          </p>
           <button className="ll-primary" disabled={busy}>
             {t(
               "Create members-only channel",
@@ -333,7 +359,13 @@ export default function Channels({
                       ? t("Member", "Ahli", "成员")
                       : ch.pending
                         ? t("Request pending", "Menunggu semakan", "待审核")
-                        : t("Request to join", "Mohon keahlian", "申请加入")}
+                        : ch.owner && desk.invites
+                          ? t(
+                              "Invitation required",
+                              "Jemputan diperlukan",
+                              "需要邀请",
+                            )
+                          : t("Request to join", "Mohon keahlian", "申请加入")}
                 </span>
               </div>
             </a>

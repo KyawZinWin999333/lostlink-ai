@@ -4,7 +4,7 @@ import {
   isCounterStaff,
   directMeeting,
 } from "./pickup.js";
-import { classify, compare } from "./matching.js";
+import { classify, compare, finderMatches } from "./matching.js";
 import geography from "../shared/malaysia.json" with { type: "json" };
 import { upgradeDesk, channelTypes, channelView } from "./channels.js";
 const states = [...geography.states, ...geography.territories];
@@ -31,6 +31,12 @@ const fail = (status, text) => {
 };
 const dateOffset = (d) =>
   new Date(Date.now() - d * 86400000).toISOString().slice(0, 10);
+function invitation() {
+  return {
+    token: crypto.randomUUID(),
+    expires: new Date(Date.now() + 7 * 86400000).toISOString(),
+  };
+}
 export function seed() {
   const data = [
     [
@@ -113,6 +119,8 @@ export function seed() {
     ],
   ];
   return upgradeDesk({
+    invites: { campus: invitation() },
+    messages: [],
     reports: data.map(
       ([
         id,
@@ -207,6 +215,20 @@ export function view(s, u, revision, roster = people) {
     channels: s.channels.map((ch) => channelView(ch, u.id)),
     people: roster.map(({ id, name, initials }) => ({ id, name, initials })),
     reports,
+    invites: Object.fromEntries(
+      s.channels
+        .filter((ch) => ch.owner === u.id && s.invites?.[ch.id])
+        .map((ch) => [ch.id, s.invites[ch.id]]),
+    ),
+    messages: (s.messages || []).filter((m) =>
+      claims.some(
+        (c) =>
+          c.id === m.claim &&
+          [c.finder, c.owner].includes(u.id) &&
+          reports.some((r) => r.id === c.found),
+      ),
+    ),
+    finderMatches: finderMatches(reports, u.id),
     matches: pairs,
     claims,
   };
@@ -254,12 +276,32 @@ export async function apply(s, u, a) {
       requests: [],
     };
     s.channels.push(ch);
+    (s.invites ||= {})[ch.id] = invitation();
     return { channel: ch.id };
+  }
+  if (a.type === "renewInvite" || a.type === "revokeInvite") {
+    const ch = s.channels.find((c) => c.id === a.channel);
+    if (!ch || ch.owner !== u.id)
+      fail(403, "Only the channel owner can manage invitations.");
+    (s.invites ||= {})[ch.id] =
+      a.type === "renewInvite" ? invitation() : { token: null, expires: now };
+    return {};
   }
   if (a.type === "join" || a.type === "admit") {
     const ch = s.channels.find((c) => c.id === (a.channel ?? "campus"));
     if (!ch) fail(404, "Channel unavailable.");
     if (a.type === "join") {
+      const link = s.invites?.[ch.id];
+      if (
+        ch.owner &&
+        (!link?.token ||
+          link.token !== a.invite ||
+          Date.parse(link.expires) <= Date.now())
+      )
+        fail(
+          403,
+          "This invitation is unavailable. Ask the channel owner for a new link.",
+        );
       if (!ch.members.includes(u.id) && !ch.requests.includes(u.id))
         ch.requests.push(u.id);
     } else {
@@ -383,10 +425,36 @@ export async function apply(s, u, a) {
       attempts: 0,
     };
     s.claims.unshift(c);
+    if (a.message?.trim())
+      (s.messages ||= []).push({
+        id: crypto.randomUUID(),
+        claim: c.id,
+        sender: u.id,
+        body: string(a.message, 1000, 1),
+        sent: now,
+      });
     return { claim: c.id };
   }
   const c = s.claims.find((x) => x.id === a.id);
   if (!c) fail(404, "Claim unavailable.");
+  if (a.type === "message") {
+    const f = report(c.found);
+    if (
+      !f ||
+      !visible(s, f, u) ||
+      ![c.owner, c.finder].includes(u.id) ||
+      !["pending", "approved"].includes(c.status)
+    )
+      fail(403, "This conversation is unavailable.");
+    (s.messages ||= []).push({
+      id: crypto.randomUUID(),
+      claim: c.id,
+      sender: u.id,
+      body: string(a.body, 1000, 1),
+      sent: now,
+    });
+    return {};
+  }
   if (a.type === "review") {
     if (!canReview(s, c, u))
       fail(403, "Only the finder or a reviewer can decide.");

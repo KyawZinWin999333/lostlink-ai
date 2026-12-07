@@ -80,7 +80,11 @@ it("creates a member-run channel, isolates private photos and completes a recove
   const { channel } = await act("member", create);
   expect((await act("member", create)).channel).toBe(channel);
   for (const actor of ["owner", "finder"]) {
-    await act(actor, { type: "join", channel });
+    await act(actor, {
+      type: "join",
+      channel,
+      invite: (await view("member")).invites[channel].token,
+    });
     await expect(
       act("outsider", {
         type: "admit",
@@ -129,7 +133,11 @@ it("creates a member-run channel, isolates private photos and completes a recove
     scope: "public",
     type: "report",
   });
-  await act("outsider", { type: "join", channel });
+  await act("outsider", {
+    type: "join",
+    channel,
+    invite: (await view("member")).invites[channel].token,
+  });
   const blocked = await view("outsider");
   expect(blocked.reports.map((r: any) => r.id)).not.toContain(found);
   expect(
@@ -266,7 +274,11 @@ it("requires physical counter receipt, the assigned staff member, an approved cl
   );
   await pg.exec("set role authenticated");
   for (const actor of ["owner", "finder"]) {
-    await act(actor, { type: "join", channel });
+    await act(actor, {
+      type: "join",
+      channel,
+      invite: (await view("member")).invites[channel].token,
+    });
     await act("member", {
       type: "admit",
       channel,
@@ -364,4 +376,117 @@ it("requires physical counter receipt, the assigned staff member, an approved cl
     ).rows[0],
   ).toEqual({ received_by: ids.member, released_by: ids.member });
   await pg.exec("set role authenticated");
+});
+
+it("requires a current invite plus approval and keeps private conversations between claim participants", async () => {
+  const created = await act("member", {
+    type: "createChannel",
+    name: "Invitation test desk",
+    category: "company",
+    description: "",
+    area: "Kulai",
+    state: "Johor",
+  });
+  const channel = created.channel;
+  const first = (await view("member")).invites[channel].token;
+  expect((await view("outsider")).invites[channel]).toBeUndefined();
+  await expect(
+    act("outsider", { type: "renewInvite", channel }),
+  ).rejects.toThrow();
+  await expect(act("outsider", { type: "join", channel })).rejects.toThrow();
+  await expect(
+    pg.query(
+      "insert into public.community_members(community_id,user_id) values($1,$2)",
+      [channel, ids.outsider],
+    ),
+  ).rejects.toThrow();
+  await act("member", { type: "renewInvite", channel });
+  const next = (await view("member")).invites[channel].token;
+  expect(next).not.toEqual(first);
+  await expect(
+    act("outsider", { type: "join", channel, invite: first }),
+  ).rejects.toThrow();
+  for (const role of ["owner", "finder", "outsider"])
+    await act(role, { type: "join", channel, invite: next });
+  for (const role of ["owner", "finder"])
+    await act("member", {
+      type: "admit",
+      channel,
+      user: ids[role],
+      approve: true,
+    });
+  const found = crypto.randomUUID(),
+    lost = crypto.randomUUID();
+  await act("finder", {
+    ...details,
+    type: "report",
+    kind: "found",
+    scope: channel,
+    id: found,
+  });
+  await act("owner", {
+    ...details,
+    type: "report",
+    kind: "lost",
+    scope: channel,
+    id: lost,
+  });
+  expect(
+    (await view("outsider")).reports.some((r: any) => r.id === found),
+  ).toBe(false);
+  const initial = {
+    type: "claim",
+    lost,
+    found,
+    proof: "Personal mark underneath",
+    message: "Hello, can we arrange pickup?",
+    score: 98,
+    reasons: ["category"],
+  };
+  const { claim } = await act("owner", initial);
+  const reply = {
+    type: "message",
+    id: claim,
+    body: "Yes, I have your item.",
+    requestId: crypto.randomUUID(),
+  };
+  await act("finder", reply);
+  await act("finder", reply);
+  const expected = [initial.message, reply.body];
+  for (const actor of ["owner", "finder"])
+    expect(
+      (await view(actor)).messages
+        .filter((m: any) => m.claim === claim)
+        .map((m: any) => m.body),
+    ).toEqual(expected);
+  for (const actor of ["member", "outsider"]) {
+    expect(
+      (await view(actor)).messages.some((m: any) => m.claim === claim),
+    ).toBe(false);
+    await expect(
+      act(actor, { type: "message", id: claim, body: "hello" }),
+    ).rejects.toThrow();
+  }
+  await act("finder", { type: "review", id: claim, approve: false });
+  await expect(
+    act("owner", { type: "message", id: claim, body: "after close" }),
+  ).rejects.toThrow();
+  await act("member", { type: "revokeInvite", channel });
+  await expect(
+    act("finder", { type: "join", channel, invite: next }),
+  ).rejects.toThrow();
+  expect((await view("finder")).reports.some((r: any) => r.id === found)).toBe(
+    true,
+  );
+  await act("member", { type: "renewInvite", channel });
+  const expired = (await view("member")).invites[channel].token;
+  await pg.exec("reset role");
+  await pg.query(
+    "update private.channel_invites set expires_at=now()-interval '1 hour' where channel_id=$1",
+    [channel],
+  );
+  await pg.exec("set role authenticated");
+  await expect(
+    act("outsider", { type: "join", channel, invite: expired }),
+  ).rejects.toThrow();
 });

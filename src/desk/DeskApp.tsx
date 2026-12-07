@@ -176,6 +176,9 @@ export default function DeskApp({
     [selectedChannel, setSelectedChannel] = useState(
       () => location.hash.split("/")[1] || "",
     );
+  const [inviteToken, setInviteToken] = useState(
+    () => location.hash.split("/")[2] || "",
+  );
   const requestNumber = useRef(0),
     writeLock = useRef(false),
     actorRef = useRef(actor);
@@ -216,12 +219,14 @@ export default function DeskApp({
         void refresh(actor);
     };
     window.addEventListener("focus", update);
-    const timer = live ? window.setInterval(update, 60000) : undefined;
+    const timer = live
+      ? window.setInterval(update, page === "recovery" ? 15000 : 60000)
+      : undefined;
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("focus", update);
     };
-  }, [actor]);
+  }, [actor, page]);
   useEffect(() => {
     document.documentElement.lang = lang === "zh" ? "zh-Hans" : lang;
     localStorage.setItem("lostlink.lang", lang);
@@ -230,6 +235,7 @@ export default function DeskApp({
     const fn = () => {
       setPage(pageFromHash());
       setSelectedChannel(location.hash.split("/")[1] || "");
+      setInviteToken(location.hash.split("/")[2] || "");
       setDialog(null);
       setQ("");
       setTab("all");
@@ -654,6 +660,7 @@ export default function DeskApp({
                 key={actor + ":" + selectedChannel}
                 desk={desk}
                 selected={selectedChannel}
+                inviteToken={inviteToken}
                 t={t}
                 mutate={mutate}
                 post={(channelId) => setDialog({ kind: "new", channelId })}

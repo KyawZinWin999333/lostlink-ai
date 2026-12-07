@@ -178,3 +178,15 @@ export function compare(a, b) {
     reasons,
   };
 }
+
+export function finderMatches(reports, actor) {
+  const lost = reports.filter((r) => r.kind === "lost" && r.status === "open");
+  return reports
+    .filter(
+      (r) => r.kind === "found" && r.owner === actor && r.status === "open",
+    )
+    .flatMap((found) =>
+      lost.map((item) => compare(item, found)).filter(Boolean),
+    )
+    .sort((a, b) => b.score - a.score);
+}

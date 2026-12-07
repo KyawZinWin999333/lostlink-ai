@@ -73,7 +73,10 @@ describe("isolated recovery desks", () => {
       false,
     );
     expect((await post("priya", sample)).status).toBe(403);
-    await post("priya", { type: "join" });
+    await post("priya", {
+      type: "join",
+      invite: (await read("desk")).invites.campus.token,
+    });
     expect(
       (await post("maya", { type: "admit", user: "priya", approve: true }))
         .status,
@@ -250,7 +253,11 @@ describe("isolated recovery desks", () => {
     ).json();
     const found = out.desk.reports[0];
     expect((await post("maya", item)).status).toBe(403);
-    await post("maya", { type: "join", channel });
+    await post("maya", {
+      type: "join",
+      channel,
+      invite: (await read("priya")).invites[channel].token,
+    });
     expect(
       (await read("maya")).channels.find((c: any) => c.id === channel),
     ).toMatchObject({ pending: true, joined: false, requests: [] });
@@ -279,7 +286,11 @@ describe("isolated recovery desks", () => {
       ).status,
     ).toBe(200);
     expect((await get("maya", "test", found.image)).status).toBe(404);
-    await post("maya", { type: "join", channel });
+    await post("maya", {
+      type: "join",
+      channel,
+      invite: (await read("priya")).invites[channel].token,
+    });
     await post("priya", {
       type: "admit",
       channel,
