@@ -16,7 +16,7 @@ beforeAll(async () => {
   await pg.exec(`
    create role anon; create role authenticated; create role service_role;
    create schema auth; create schema storage;
-   create table auth.users(id uuid primary key,raw_user_meta_data jsonb);
+   create table auth.users(id uuid primary key,raw_user_meta_data jsonb,deleted_at timestamptz);
    create function auth.uid() returns uuid language sql stable as
      $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
    create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
@@ -27,10 +27,25 @@ beforeAll(async () => {
    grant select,insert,delete on storage.objects to authenticated;
    alter table storage.objects enable row level security;
  `);
+  const legacy = crypto.randomUUID();
+  await pg.query("insert into auth.users (id,raw_user_meta_data) values ($1,$2)", [
+    legacy, JSON.stringify({ name: "Early member", preferred_language: "ms-MY" }),
+  ]);
   for (const file of readdirSync("supabase/migrations")
     .filter((x) => x.endsWith(".sql"))
-    .sort())
+    .sort()) {
+    if (file.endsWith("_report_analysis_and_recovery_audit.sql")) {
+      await pg.query(
+        "insert into public.reports(reporter_id,report_type,title,description_original) values($1,'lost','Botol','Botol hijau')",
+        [legacy],
+      );
+    }
     await pg.exec(readFileSync("supabase/migrations/" + file, "utf8"));
+  }
+  expect((await pg.query("select full_name, preferred_language, role from public.profiles where id=$1", [legacy])).rows)
+    .toEqual([{full_name: "Early member", preferred_language: "ms-MY", role: "user"}]);
+  expect((await pg.query("select a.detected_language, a.attributes from public.report_ai_analysis a join public.reports r on r.id=a.report_id where r.reporter_id=$1", [legacy])).rows)
+    .toEqual([{detected_language:"ms-MY", attributes:{category:"bottle", inferred_category:"bottle", declared_language:"en", colours:["green"]}}]);
   for (const [name, id] of Object.entries(ids))
     await pg.query("insert into auth.users values ($1,$2)", [
       id,
@@ -490,3 +505,12 @@ it("requires a current invite plus approval and keeps private conversations betw
     act("outsider", { type: "join", channel, invite: expired }),
   ).rejects.toThrow();
 });
+
+it("verifies the production table workflow using temporary accounts and both collection routes", async () => {
+  await pg.exec("reset role");
+  try {
+    await pg.exec(readFileSync("supabase/tests/verify_tables.sql", "utf8"));
+  } finally {
+    await pg.exec("rollback; set role authenticated");
+  }
+}, 30000);

@@ -24,6 +24,14 @@ For a new Supabase project, open its SQL Editor and run the files in `supabase/m
 
 The production app uses Supabase Auth for accounts, PostgreSQL for reports, communities, claims and handovers, and the private `report-images` bucket for photos. The live data adapter is in `src/desk/live.ts`. The migrations include the access policies and the functions that check each action.
 
+### Report analysis and recovery history
+
+Each report has one row in `public.report_ai_analysis`. Saving a new report or changing its title, description, language or category runs a local multilingual text rule set. It stores the normalized description, detected colours, category and a language hint when the wording is recognizable. The selected language is recorded separately. Confidence is left empty because these rules do not produce a calibrated probability. The recovery desk reads the saved category when loading a report. Its 0–100 comparison score belongs to a pair of reports.
+
+Report, match, claim and handover creation and status changes write to `public.audit_events` in the same transaction. Admins can read the acting account, entity and status transition. Recording begins when the migration is installed.
+
+To repeat the database check, run `supabase/tests/verify_tables.sql` as the project owner in one SQL Editor run. It creates temporary test identities, checks private-channel access, and completes both a counter collection and an agreed meeting using the app's authenticated database functions. The final rollback discards the fixtures. The same check runs in `npm test`.
+
 ### Invitations and contacting a finder
 
 Each owner-managed community has an invite link under **Channels → your channel → Invite people**. A new link is valid for seven days. The owner can copy, replace or disable it. An invited user signs in, opens the link and requests access. Until the owner approves the request, the reports, photos and matches stay private. Existing members retain their access.
