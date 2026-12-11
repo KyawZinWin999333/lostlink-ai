@@ -101,3 +101,7 @@ The Malaysia noticeboard covers all 13 states and three federal territories. Fil
 - `supabase/manual_sql/20261207_release_hardening.sql` records additional production hardening applied after the release migrations. It is deliberately stored outside `supabase/migrations/` because it was applied directly to the already-provisioned production database rather than generated through the Supabase CLI migration workflow. Apply it after the release migrations on a fresh project.
 - Supabase's remaining security advisor warning is leaked-password protection disabled in Auth settings. Enable it in the Supabase Dashboard under Authentication / Security and test password sign-up after changing it. Performance advisor unused-index notices are informational on a low-traffic project.
 - A fresh dependency install and TypeScript build were not verified in the packaging environment because npm registry DNS access was unavailable. Run `npm ci`, `npm test`, and `npm run build` in Node 24 before pushing/deploying. The included `dist/` assets passed file-reference integrity checks; this is not a substitute for a fresh build.
+
+## Two-account recovery test
+
+I tested LostLink AI with two accounts. Paing reported a lost item, and Kaung Thiha posted a found report for the same item. In my first test, the match did not appear in Paing’s Recovery desk. After the matching update, I confirmed that Paing could see Kaung Thiha’s report under **Possible matches**.
