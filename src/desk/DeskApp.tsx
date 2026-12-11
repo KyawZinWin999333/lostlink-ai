@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  Bell,
   Check,
   ChevronDown,
   ChevronRight,
@@ -26,9 +27,12 @@ import {
 import type { LiveDesk } from "./live";
 import Channels from "./Channels";
 import { StateOptions } from "./Geography";
+import { MatchInbox, MatchDestination } from "./MatchNotifications";
 import ReportEditor from "./ReportEditor";
 import Recovery, { MatchForm } from "./Recovery";
 import {
+  claimableMatches,
+  matchKey,
   dateText,
   imageUrl,
   label,
@@ -40,7 +44,7 @@ import {
   type T,
 } from "./types";
 import "./desk.css";
-type Page = "board" | "mine" | "recovery" | "community";
+type Page = "board" | "mine" | "recovery" | "community" | "notifications";
 type Dialog =
   | { kind: "new"; channelId?: string; initialKind?: "lost" | "found" }
   | { kind: "item" | "edit"; item: Item }
@@ -49,10 +53,14 @@ type Dialog =
   | null;
 const pageFromHash = (): Page => {
   const hash = location.hash.slice(1).split("/")[0];
-  return ["mine", "recovery", "community"].includes(hash)
+  return ["mine", "recovery", "community", "notifications"].includes(hash)
     ? (hash as Page)
     : "board";
 };
+function openedMatchPath() {
+  const prefix = "#recovery/match/";
+  return location.hash.startsWith(prefix) ? location.hash.slice(prefix.length) : null;
+}
 function Modal({
   title,
   close,
@@ -176,6 +184,7 @@ export default function DeskApp({
     [selectedChannel, setSelectedChannel] = useState(
       () => location.hash.split("/")[1] || "",
     );
+  const [matchPath, setMatchPath] = useState(openedMatchPath);
   const [inviteToken, setInviteToken] = useState(
     () => location.hash.split("/")[2] || "",
   );
@@ -220,7 +229,7 @@ export default function DeskApp({
     };
     window.addEventListener("focus", update);
     const timer = live
-      ? window.setInterval(update, page === "recovery" ? 15000 : 60000)
+      ? window.setInterval(update, (page === "recovery" || page === "notifications") ? 15000 : 60000)
       : undefined;
     return () => {
       window.clearInterval(timer);
@@ -234,6 +243,7 @@ export default function DeskApp({
   useEffect(() => {
     const fn = () => {
       setPage(pageFromHash());
+      setMatchPath(openedMatchPath());
       setSelectedChannel(location.hash.split("/")[1] || "");
       setInviteToken(location.hash.split("/")[2] || "");
       setDialog(null);
@@ -252,6 +262,7 @@ export default function DeskApp({
       {
         board: t("Noticeboard", "Papan notis", "公告板"),
         mine: t("My reports", "Laporan saya", "我的报告"),
+        notifications: t("Match notifications", "Pemberitahuan padanan", "匹配通知"),
         recovery: t("Recovery desk", "Meja pemulangan", "寻回服务台"),
         community: t("Community", "Komuniti", "社区"),
       }[page] + " · LostLink AI";
@@ -305,6 +316,10 @@ export default function DeskApp({
       });
     }
   }, [desk, page, live]);
+  const currentMatches = desk ? claimableMatches(desk) : [];
+  const opened = new Set(desk?.openedMatches ?? []);
+  const unread = currentMatches.filter(m => !opened.has(matchKey(m))).length;
+  const inboxTitle = t("Match notifications", "Pemberitahuan padanan", "匹配通知");
   const active = desk?.people.find((p) => p.id === actor);
   const nav = (id: Page, name: string, Icon: typeof Compass) => (
     <a
@@ -399,6 +414,11 @@ export default function DeskApp({
             {nav("recovery", deskTitle, Handshake)}
           </nav>
           <div className="ll-tools">
+            <a href="#notifications" className="ll-bell" aria-current={page === "notifications" ? "page" : undefined}
+              aria-label={inboxTitle + " (" + unread + " " + t("unread", "belum dibaca", "未读") + ")"} title={inboxTitle}>
+              <Bell size={20} aria-hidden="true" />
+              {unread > 0 && <span aria-hidden="true">{unread}</span>}
+            </a>
             <label className="ll-lang">
               <Globe2 size={16} />
               <select
@@ -645,7 +665,16 @@ export default function DeskApp({
                 )}
               </section>
             )}
-            {page === "recovery" && (
+            {page === "notifications" && (
+              <MatchInbox desk={desk} matches={currentMatches} opened={opened} t={t} />
+            )}
+            {page === "recovery" && matchPath !== null && (
+              <MatchDestination key={actor + "/" + matchPath} desk={desk} t={t}
+                match={currentMatches.find(m => matchKey(m) === matchPath)} opened={opened.has(matchPath)}
+                mutate={mutate} claim={m => setDialog({kind:"claim", match:m})}
+                report={item => setDialog({kind:"item", item})} />
+            )}
+            {page === "recovery" && matchPath === null && (
               <Recovery
                 desk={desk}
                 lang={lang}

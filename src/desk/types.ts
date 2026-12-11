@@ -83,6 +83,7 @@ export type Meeting = {
   agreed?: string;
 };
 export type Desk = {
+  openedMatches?: string[];
   invites?: Record<string, { token: string | null; expires: string }>;
   messages?: {
     id: string;
@@ -103,6 +104,13 @@ export type Desk = {
   matches: Match[];
   claims: Claim[];
 };
+export function claimableMatches(desk: Desk) {
+  return desk.matches.filter(m => !desk.claims.some(c =>
+    c.lost === m.lost && c.found === m.found && c.status !== "rejected"));
+}
+
+export const matchKey = (m: Pick<Match, "lost" | "found">) => m.lost + "/" + m.found;
+
 export type Action = { type: string; [key: string]: unknown };
 export type Result = {
   error?: string;

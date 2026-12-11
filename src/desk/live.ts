@@ -61,6 +61,11 @@ export function createLiveDesk(db: SupabaseClient, userId: string): LiveDesk {
     return desk;
   }
   async function save(input: Action, desk: Desk) {
+    if (input.type === "openMatch") {
+      const { error } = await db.rpc("lostlink_open_match", { p_lost: input.lost, p_found: input.found });
+      if (error) throw message(error);
+      return {};
+    }
     const signature = JSON.stringify(input);
     if (!retry || retry.signature !== signature) {
       const action = { ...input, requestId: crypto.randomUUID() } as Action;

@@ -10,6 +10,7 @@ import {
   Handshake,
 } from "lucide-react";
 import {
+  claimableMatches,
   dateText,
   imageUrl,
   label,
@@ -62,6 +63,47 @@ function MatchPhoto({ matched, own, actor, t }: {
   );
 }
 
+export function MatchCard({ m, desk, t, claim, report }: {
+  m: Match; desk: Desk; t: T; claim: (m: Match) => void; report: (r: Item) => void;
+}) {
+  const r = desk.reports.find(item => item.id === m.found)!;
+  const l = desk.reports.find(item => item.id === m.lost)!;
+  const actor = desk.actor;
+  return (
+    <article className="ll-match">
+      <MatchPhoto matched={r} own={l} actor={actor} t={t} />
+      <div>
+        <span className="ll-score">
+          <Sparkles size={14} />
+          {m.score}/100 ·{" "}
+          {t("Match score", "Skor padanan", "匹配得分")}
+        </span>
+        <h3>{r.title}</h3>
+        <p>
+          {t("May match", "Mungkin sepadan dengan", "可能匹配")}{" "}
+          <b>{l.title}</b>
+        </p>
+        <p>
+          <MapPin size={14} />
+          {r.location}
+        </p>
+        <div className="ll-reasons">
+          {m.reasons.map((k) => (
+            <span key={k}>{label(t, k)}</span>
+          ))}
+        </div>
+        <div className="ll-buttons">
+          <button className="ll-primary" onClick={() => claim(m)}>
+            {t("Claim this item", "Tuntut barang ini", "认领此物")}
+          </button>
+          <button className="ll-secondary" onClick={() => report(r)}>
+            {t("View report", "Lihat laporan", "查看报告")}
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+}
 export function MatchForm({
   m,
   desk,
@@ -403,13 +445,7 @@ export default function Recovery({
   claim: (m: Match) => void;
   report: (r: Item) => void;
 }) {
-  const matches = desk.matches.filter(
-    (m) =>
-      !desk.claims.some(
-        (c) =>
-          c.found === m.found && c.lost === m.lost && c.status !== "rejected",
-      ),
-  );
+  const matches = claimableMatches(desk);
   return (
     <>
       <div className="ll-pagehead">
@@ -502,44 +538,7 @@ export default function Recovery({
             )}
           </p>
         ) : (
-          matches.map((m) => {
-            const r = desk.reports.find((r) => r.id === m.found)!,
-              l = desk.reports.find((r) => r.id === m.lost)!;
-            return (
-              <article className="ll-match" key={m.lost + m.found}>
-                <MatchPhoto matched={r} own={l} actor={desk.actor} t={t} />
-                <div>
-                  <span className="ll-score">
-                    <Sparkles size={14} />
-                    {m.score}/100 ·{" "}
-                    {t("Match score", "Skor padanan", "匹配得分")}
-                  </span>
-                  <h3>{r.title}</h3>
-                  <p>
-                    {t("May match", "Mungkin sepadan dengan", "可能匹配")}{" "}
-                    <b>{l.title}</b>
-                  </p>
-                  <p>
-                    <MapPin size={14} />
-                    {r.location}
-                  </p>
-                  <div className="ll-reasons">
-                    {m.reasons.map((k) => (
-                      <span key={k}>{label(t, k)}</span>
-                    ))}
-                  </div>
-                  <div className="ll-buttons">
-                    <button className="ll-primary" onClick={() => claim(m)}>
-                      {t("Claim this item", "Tuntut barang ini", "认领此物")}
-                    </button>
-                    <button className="ll-secondary" onClick={() => report(r)}>
-                      {t("View report", "Lihat laporan", "查看报告")}
-                    </button>
-                  </div>
-                </div>
-              </article>
-            );
-          })
+          matches.map(m => <MatchCard key={m.lost + "/" + m.found} m={m} desk={desk} t={t} claim={claim} report={report} />)
         )}
       </section>
       <section className="ll-section">

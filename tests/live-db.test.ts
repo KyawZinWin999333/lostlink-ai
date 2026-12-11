@@ -514,3 +514,31 @@ it("verifies the production table workflow using temporary accounts and both col
     await pg.exec("rollback; set role authenticated");
   }
 }, 30000);
+
+it("keeps a single owner read receipt for a visible private match across desk sessions", async () => {
+  const { channel } = await act("owner", {
+    type: "createChannel", name: "Paing and Kaung Thiha notification test", category: "school",
+    description: "", state: "Selangor", area: "Shah Alam",
+  });
+  await act("finder", { type: "join", channel, invite: (await view("owner")).invites[channel].token });
+  await act("owner", { type: "admit", channel, user: ids.finder, approve: true });
+  const lost = crypto.randomUUID(), found = crypto.randomUUID();
+  await act("owner", { ...details, type: "report", id: lost, kind: "lost", scope: channel });
+  // The finder submits after the owner has left the desk.
+  await act("finder", { ...details, type: "report", id: found, kind: "found", scope: channel });
+  const key = lost + "/" + found;
+  const open = () => pg.query("select public.lostlink_open_match($1,$2)", [lost, found]);
+  expect((await view("owner")).openedMatches).not.toContain(key);
+  await user("finder");
+  await expect(open()).rejects.toThrow("unavailable");
+  await user("owner");
+  await open();
+  await open();
+  expect((await view("outsider")).openedMatches).not.toContain(key);
+  expect((await view("owner")).openedMatches.filter((k: string) => k === key)).toHaveLength(1);
+  await pg.exec("reset role");
+  await pg.query("update public.community_members set status='suspended' where community_id=$1 and user_id=$2", [channel,ids.owner]);
+  await pg.exec("set role authenticated");
+  expect((await view("owner")).openedMatches).not.toContain(key);
+  await expect(open()).rejects.toThrow("unavailable");
+});

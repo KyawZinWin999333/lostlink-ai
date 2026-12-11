@@ -38,6 +38,10 @@ Each owner-managed community has an invite link under **Channels → your channe
 
 Open **Recovery desk** to see possible matches for your own lost or found reports. Matching stays within the same board. A claimant selects a match, supplies ownership proof and can send the finder a private message. Both can reply in **Claims & handovers** while the claim is open. The channel manager can review ownership proof where permitted. Replies are visible only to the two participants. The open recovery desk refreshes approximately every 15 seconds. Match suggestions and replies are delivered inside the app.
 
+### Match notifications
+
+The bell shows unread matches for the signed-in owner's open lost reports. Open the inbox and choose a found report to see the exact pair in the Recovery desk. The inbox uses the same score and access checks as the desk. Each lost/found pair appears once. Read status is stored in Supabase and follows the owner across devices and sign-ins. Existing matches appear on sign-in. An open page refreshes periodically and on window focus. Inactive matches and reports in channels the owner can no longer access disappear from the inbox.
+
 ### Collecting an item
 
 A finder chooses a collection method on the found report form or opens an existing found item under **My reports** to choose a counter. Available counters match the report’s board and state. Counters in the same town appear first. A finder can cancel the selection before staff receive the item.

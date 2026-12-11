@@ -229,6 +229,8 @@ export function view(s, u, revision, roster = people) {
       ),
     ),
     finderMatches: finderMatches(reports, u.id),
+    openedMatches: pairs.map(m => m.lost + "/" + m.found)
+      .filter(key => s.openedMatches?.[u.id]?.includes(key)),
     matches: pairs,
     claims,
   };
@@ -249,6 +251,15 @@ const digest = async (text) =>
   ).join("");
 export async function apply(s, u, a) {
   const now = new Date().toISOString();
+  if (a.type === "openMatch") {
+    if (!matches(s, u).some(m => m.lost === a.lost && m.found === a.found))
+      fail(404, "This match is unavailable.");
+    const key = a.lost + "/" + a.found;
+    s.openedMatches ??= {};
+    const seen = s.openedMatches[u.id] ??= [];
+    if (!seen.includes(key)) seen.push(key);
+    return {};
+  }
   const report = (id) => s.reports.find((r) => r.id === id);
   if (["chooseCounter", "receiveDropoff", "cancelDropoff"].includes(a.type))
     return dropAction(s, u, a, fail);

@@ -34,6 +34,7 @@ const pages = [
   "board",
   "mine",
   "recovery",
+  "notifications",
   "community",
 ] as const;
 type Page = (typeof pages)[number];
@@ -293,6 +294,7 @@ export default function App() {
         mine: "My reports",
         community: "Channels",
         recovery: "Recovery desk",
+        notifications: "Match notifications",
         home: "Lost & found",
         "sign-in": "Sign in",
         lost: "Report a lost item",
@@ -319,7 +321,7 @@ export default function App() {
     page === "board" ||
     page === "community" ||
     page === "mine" ||
-    page === "recovery";
+    page === "recovery" || page === "notifications";
   if (live && (deskRoute || page === "home" || page === "sign-in"))
     return (
       <Suspense fallback={<p>Opening LostLink…</p>}>
